@@ -33,7 +33,7 @@ is an open-source alternative that you run yourself:
   Nothing is written before you decide, and every change lands in a version history that you
   can roll back.
 - **Bring your projects with you.** Import ZIP exports from Prism, Overleaf and arXiv, or turn
-  any PDF, even a scan, into an editable LaTeX project.
+  a PDF or Word document into an editable LaTeX project.
 
 ## Quickstart
 
@@ -86,6 +86,17 @@ just start      # runs both and prints a sign-in link
    one for **Fast** (quick actions, suggestions, Image to LaTeX). Click **Save models**.
 4. Create a project, compile it with `Ctrl+Enter`, and open the assistant with the robot
    button.
+
+### Import Word documents
+
+On the projects page, choose **Import Word** and select a `.docx` file up to 25 MiB. Open Prism
+creates a project with `main.tex` and the embedded images. Headings, lists, tables, and Word equations
+are converted to LaTeX. Complex layouts can look different after conversion. Save legacy `.doc` files
+as `.docx` in Word first.
+
+Word import runs on the Open Prism server without an AI provider. The Docker image includes Pandoc.
+For a native package or a source build, install [Pandoc 3](https://pandoc.org/installing.html) and
+make it available on the server's `PATH`.
 
 ## Architecture
 

@@ -24,8 +24,11 @@ LABEL org.opencontainers.image.title="Open Prism" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.version="${VERSION}"
 
-# The app runs as the image's own user `texlive` (uid 1000), not root; data lives in /data.
-RUN install -d -o texlive -g texlive -m 700 /data
+# Pandoc converts Word uploads. The app runs as the image's own `texlive` user.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends pandoc \
+    && rm -rf /var/lib/apt/lists/* \
+    && install -d -o texlive -g texlive -m 700 /data
 COPY --from=unpack /opt/open-prism /opt/open-prism
 
 # Compile with the TeX Live in this image (no Docker inside), never try to open a browser, and

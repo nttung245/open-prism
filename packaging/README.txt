@@ -6,7 +6,8 @@ What you need
   Docker, to compile LaTeX: download TeX Live once with
       docker pull texlive/texlive:latest
   (about 2.6 GB). A TeX Live or Tectonic installed on the machine works too.
-  Nothing else: this folder holds Open Prism and the Node.js it runs on.
+  This folder holds Open Prism and the Node.js it runs on.
+  For Word import, install Pandoc 3 and make it available on PATH.
 
 Run it
       ./open-prism
