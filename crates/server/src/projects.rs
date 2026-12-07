@@ -154,7 +154,14 @@ async fn insert(
         crate::members::add(&mut *tx, id, owner, crate::members::ProjectRole::Owner, now).await?;
     }
     tx.commit().await?;
-    get(state, id).await
+    Ok(Project {
+        id: id.to_owned(),
+        name: name.to_owned(),
+        main_file: main_file.to_owned(),
+        engine: ProjectEngine::default(),
+        created_at: now,
+        updated_at: now,
+    })
 }
 
 pub async fn create(
@@ -181,9 +188,8 @@ pub async fn create(
     Ok(project)
 }
 
-/// Creates a project from files `extract` puts in its new directory (an extracted archive, an
-/// imported PDF); `extract` returns the detected main file. `summary` describes the first
-/// version in the history.
+/// Creates a project from files `extract` puts in its new directory. `extract` returns the
+/// detected main file. `summary` describes the first version in the history.
 pub async fn create_from_dir<F>(
     state: &AppState,
     owner: Option<&str>,
@@ -205,10 +211,15 @@ where
         .await
         .map_err(ApiError::from)
         .and_then(|result| result);
-    match extracted {
+    let imported = match extracted {
         Ok(main_file) => {
             let main_file = main_file.unwrap_or_else(|| DEFAULT_MAIN_FILE.to_owned());
-            let project = insert(state, &id, &name, &main_file, owner).await?;
+            insert(state, &id, &name, &main_file, owner).await
+        }
+        Err(err) => Err(err),
+    };
+    match imported {
+        Ok(project) => {
             history::take_quietly(state, &id, SnapshotKind::Created, summary, owner).await;
             Ok(project)
         }

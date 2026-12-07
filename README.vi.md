@@ -32,8 +32,8 @@ Open Prism là bản thay thế mã nguồn mở mà bạn tự chạy:
 - **AI đề xuất, bạn quyết định.** Mọi chỉnh sửa hiện ra dưới dạng diff để bạn chấp nhận hay từ
   chối. Không có gì được ghi trước khi bạn quyết, và mọi thay đổi đều vào lịch sử phiên bản để
   có thể quay lại.
-- **Mang theo project cũ.** Nhập file ZIP xuất từ Prism, Overleaf và arXiv, hoặc biến bất kỳ
-  PDF nào, kể cả bản scan, thành một project LaTeX chỉnh sửa được.
+- **Mang theo project cũ.** Nhập file ZIP xuất từ Prism, Overleaf và arXiv, hoặc chuyển
+  PDF và tài liệu Word thành project LaTeX có thể chỉnh sửa.
 
 ## Bắt đầu nhanh
 
@@ -85,6 +85,17 @@ just start      # chạy cả hai và in ra link đăng nhập
 3. Ở mục **Models**, chọn một mô hình cho **Agent** (trợ lý) và, nếu muốn, một mô hình nhanh
    hơn cho **Fast** (thao tác nhanh, gợi ý khi gõ, ảnh thành LaTeX). Bấm **Save models**.
 4. Tạo một project, biên dịch bằng `Ctrl+Enter`, và mở trợ lý bằng nút hình robot.
+
+### Nhập tài liệu Word
+
+Trên trang danh sách project, chọn **Import Word** và mở tệp `.docx` tối đa 25 MiB.
+Open Prism tạo project với `main.tex` và các ảnh nhúng. Tiêu đề, danh sách, bảng và công thức
+Word được chuyển sang LaTeX. Bố cục phức tạp có thể hiển thị khác bản gốc.
+Với tệp `.doc` cũ, hãy lưu lại dưới dạng `.docx` trước khi nhập.
+
+Tính năng chạy trên máy chủ Open Prism và không cần mô hình AI. Bản Docker có sẵn Pandoc.
+Với gói Linux hoặc bản build từ mã nguồn, cài [Pandoc 3](https://pandoc.org/installing.html)
+vào `PATH` của máy chủ.
 
 ## Kiến trúc hệ thống
 

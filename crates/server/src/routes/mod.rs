@@ -29,6 +29,7 @@ mod providers_tests;
 mod settings;
 mod synctex;
 mod users;
+mod word_import;
 
 use axum::Router;
 use axum::middleware;
@@ -50,6 +51,7 @@ pub fn router(state: AppState) -> Router {
         .merge(ai::routes())
         .merge(jobs::routes())
         .merge(imports::routes())
+        .merge(word_import::routes())
         .merge(users::routes())
         .merge(members::routes());
 

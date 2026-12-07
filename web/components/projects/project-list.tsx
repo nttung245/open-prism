@@ -41,7 +41,8 @@ export function ProjectList({
   const [name, setName] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const [importingPdf, setImportingPdf] = useState(false);
-  const fileInput = useRef<HTMLInputElement>(null);
+  const zipInput = useRef<HTMLInputElement>(null);
+  const wordInput = useRef<HTMLInputElement>(null);
 
   const create = useMutation({
     mutationFn: (projectName: string) =>
@@ -52,10 +53,23 @@ export function ProjectList({
     onSuccess: (project) => router.push(`/project/${project.id}`),
   });
 
-  const importZip = useMutation({
-    mutationFn: async (file: File) => {
+  const importFile = useMutation({
+    mutationFn: async ({
+      file,
+      format,
+    }: {
+      file: File;
+      format: "zip" | "word";
+    }) => {
       const form = new FormData();
       form.append("file", file);
+      if (format === "word") {
+        const project = await apiJson<Project>("/api/imports/word", {
+          method: "POST",
+          body: form,
+        });
+        return { project, skipped: [] };
+      }
       return apiJson<ImportResponse>("/api/projects/import", {
         method: "POST",
         body: form,
@@ -95,8 +109,10 @@ export function ProjectList({
     if (trimmed) create.mutate(trimmed);
   };
 
-  const error = create.error ?? importZip.error ?? rename.error ?? remove.error;
-  const busy = create.isPending || importZip.isPending;
+  const error =
+    create.error ?? importFile.error ?? rename.error ?? remove.error;
+  const busy = create.isPending || importFile.isPending;
+  const importing = importFile.isPending ? importFile.variables.format : null;
 
   return (
     <section className="flex flex-col gap-4">
@@ -119,10 +135,10 @@ export function ProjectList({
         </Button>
         <Button
           disabled={busy}
-          onClick={() => fileInput.current?.click()}
+          onClick={() => zipInput.current?.click()}
           title="Import a ZIP exported from Prism, Overleaf or arXiv"
         >
-          {importZip.isPending ? (
+          {importing === "zip" ? (
             <LoaderCircle className="size-4 animate-spin" />
           ) : (
             <FileUp className="size-4" />
@@ -137,15 +153,39 @@ export function ProjectList({
           <FileText className="size-4" />
           Import PDF
         </Button>
+        <Button
+          disabled={busy}
+          onClick={() => wordInput.current?.click()}
+          title="Turn a Word (.docx) file into an editable LaTeX project"
+        >
+          {importing === "word" ? (
+            <LoaderCircle className="size-4 animate-spin" />
+          ) : (
+            <FileText className="size-4" />
+          )}
+          {importing === "word" ? "Importing Word…" : "Import Word"}
+        </Button>
         <input
-          ref={fileInput}
+          ref={zipInput}
           type="file"
           accept=".zip,application/zip"
           className="hidden"
           onChange={(event) => {
             const file = event.target.files?.[0];
             event.target.value = "";
-            if (file) importZip.mutate(file);
+            if (file) importFile.mutate({ file, format: "zip" });
+          }}
+        />
+        <input
+          ref={wordInput}
+          type="file"
+          accept=".docx"
+          aria-label="Word file"
+          className="hidden"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            if (file) importFile.mutate({ file, format: "word" });
           }}
         />
       </form>
@@ -171,7 +211,7 @@ export function ProjectList({
 
       {projects.data.length === 0 ? (
         <p className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted">
-          No projects yet. Create one, or import a ZIP archive or a PDF.
+          No projects yet. Create one or import a ZIP, PDF, or Word document.
         </p>
       ) : (
         <ul className="divide-y divide-border rounded-lg border border-border">
