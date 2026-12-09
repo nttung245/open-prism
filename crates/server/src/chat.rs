@@ -9,6 +9,7 @@ use std::convert::Infallible;
 use std::sync::Mutex;
 
 use axum::response::sse::{Event, KeepAlive, Sse};
+use axum::response::{IntoResponse, Response};
 use futures_util::Stream;
 use openprism_ai::agent::{
     ChatEvent, DoneStatus, PatchDecision, PendingTools, Turn, resolve_pending, run_turn,
@@ -41,6 +42,7 @@ use crate::state::AppState;
 const MAX_STEPS: usize = 12;
 /// History sent to the model, in characters (older messages are dropped first).
 const MAX_HISTORY_CHARS: usize = 120_000;
+const EXTERNAL_EDIT_MODE: &str = "external";
 
 #[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -217,6 +219,45 @@ pub async fn create_thread(
     .bind(now)
     .execute(&state.db)
     .await?;
+    thread(state, &id).await
+}
+
+/// Starts a separate conversation whose proposal can be reviewed without a configured model.
+pub async fn create_external_proposal(
+    state: &AppState,
+    project_id: &str,
+    user_id: Option<&str>,
+    patch: &Patch,
+) -> Result<ThreadSummary, ApiError> {
+    let id = Uuid::now_v7().to_string();
+    let title = format!("MCP · {}", patch.file);
+    let before = format!("Before MCP edit of {}", patch.file);
+    history::take_quietly(
+        state,
+        project_id,
+        SnapshotKind::BeforeAiEdit,
+        &before,
+        user_id,
+    )
+    .await;
+
+    let now = now_ms();
+    let mut tx = state.db.begin().await?;
+    sqlx::query(
+        "INSERT INTO ai_threads (id, project_id, user_id, title, edit_mode, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(&id)
+    .bind(project_id)
+    .bind(user_id)
+    .bind(&title)
+    .bind(EXTERNAL_EDIT_MODE)
+    .bind(now)
+    .bind(now)
+    .execute(&mut *tx)
+    .await?;
+    insert_pending_patch(&mut *tx, &id, patch, now).await?;
+    tx.commit().await?;
     thread(state, &id).await
 }
 
@@ -475,10 +516,39 @@ pub async fn decide(
     state: &AppState,
     thread_id: &str,
     request: DecisionsRequest,
-) -> Result<Sse<impl Stream<Item = Result<Event, Infallible>> + use<>>, ApiError> {
+) -> Result<Response, ApiError> {
+    let edit_mode: Option<String> =
+        sqlx::query_scalar("SELECT edit_mode FROM ai_threads WHERE id = ?")
+            .bind(thread_id)
+            .fetch_one(&state.db)
+            .await?;
+    if edit_mode.as_deref() == Some(EXTERNAL_EDIT_MODE) {
+        let _guard = claim(state, thread_id)?;
+        record_decisions(state, thread_id, request.decisions).await?;
+        let event = to_sse(&ChatEvent::Done {
+            status: DoneStatus::Complete,
+        });
+        return Ok(Sse::new(futures_util::stream::iter([event])).into_response());
+    }
     let prepared = prepare(state, thread_id, request.model, request.editor).await?;
     record_decisions(state, thread_id, request.decisions).await?;
-    Ok(stream_turn(state.clone(), prepared))
+    Ok(stream_turn(state.clone(), prepared).into_response())
+}
+
+async fn insert_pending_patch(
+    db: impl sqlx::SqliteExecutor<'_>,
+    thread_id: &str,
+    patch: &Patch,
+    now: i64,
+) -> Result<(), ApiError> {
+    sqlx::query("INSERT INTO ai_patches (id, thread_id, patch_json, status, created_at) VALUES (?, ?, ?, 'pending', ?)")
+        .bind(&patch.id)
+        .bind(thread_id)
+        .bind(serde_json::to_string(patch).map_err(ApiError::internal)?)
+        .bind(now)
+        .execute(db)
+        .await?;
+    Ok(())
 }
 
 /// Stores decisions for every pending patch and the message that tells the model about them.
@@ -769,13 +839,7 @@ async fn run_and_save(
     }
     let now = now_ms();
     for patch in &result.patches {
-        sqlx::query("INSERT INTO ai_patches (id, thread_id, patch_json, status, created_at) VALUES (?, ?, ?, 'pending', ?)")
-            .bind(&patch.id)
-            .bind(thread_id)
-            .bind(serde_json::to_string(patch).map_err(ApiError::internal)?)
-            .bind(now)
-            .execute(&state.db)
-            .await?;
+        insert_pending_patch(&state.db, thread_id, patch, now).await?;
     }
     let pending = result
         .pending

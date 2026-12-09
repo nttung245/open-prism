@@ -27,8 +27,8 @@ is an open-source alternative that you run yourself:
 - **Your choice of model.** OpenAI, Anthropic, Gemini, DeepSeek, Mistral, OpenRouter, Groq, xAI
   and OpenCode Go, or local models through Ollama, vLLM, LM Studio and llama.cpp.
 - **Your files stay yours.** Projects are plain folders of `.tex` files on your disk. The app
-  listens on `127.0.0.1` only. Nothing leaves your computer except the requests sent to the
-  model provider you chose.
+  listens on `127.0.0.1` by default. You choose which model providers and MCP clients can
+  access your work.
 - **The AI proposes, you decide.** Every edit arrives as a diff that you accept or reject.
   Nothing is written before you decide, and every change lands in a version history that you
   can roll back.
@@ -86,6 +86,33 @@ just start      # runs both and prints a sign-in link
    one for **Fast** (quick actions, suggestions, Image to LaTeX). Click **Save models**.
 4. Create a project, compile it with `Ctrl+Enter`, and open the assistant with the robot
    button.
+
+### Connect an external MCP client
+
+1. From the project list, open **MCP** and create a token for the client. Copy it when it appears.
+   Tokens expire after 30 days and can be revoked from the same page. Changing or resetting an
+   account password also revokes its MCP tokens.
+2. Set the client's transport to **Streamable HTTP**. Use the URL shown on the MCP page and send
+   the token as `Authorization: Bearer <token>`. For a client running on another machine or in the
+   cloud, use the reachable HTTPS address of your server-mode instance, such as
+   `https://prism.example.org/api/mcp`.
+3. Ask the client to list your projects and read a file. It can also start a LaTeX compilation,
+   retrieve diagnostics, and submit a proposed edit. For an edit, open the project’s assistant and
+   select the returned `MCP · <file>` conversation to apply or reject the changes.
+
+For example, add this to your [Codex MCP configuration](https://developers.openai.com/codex/mcp/)
+and set `OPENPRISM_MCP_TOKEN` in the environment that starts Codex.
+
+```toml
+[mcp_servers.open-prism]
+url = "http://127.0.0.1:3737/api/mcp"
+bearer_token_env_var = "OPENPRISM_MCP_TOKEN"
+```
+
+The endpoint uses personal bearer tokens and works with clients that support custom bearer
+credentials. A token can reach the projects its owner can access in server mode, or all projects
+in a single-user installation. MCP tools are `list_projects`, `list_files`, `read_file`,
+`propose_edit`, `compile_project`, and `get_compile_result`.
 
 ### Import Word documents
 

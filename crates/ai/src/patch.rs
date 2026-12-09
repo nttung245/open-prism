@@ -40,6 +40,40 @@ pub struct Patch {
     pub status: PatchStatus,
 }
 
+impl Patch {
+    pub fn propose(
+        file: &str,
+        content: Option<&str>,
+        summary: &str,
+        hunks: Vec<Hunk>,
+    ) -> Result<Self, String> {
+        if let Some(content) = content {
+            locate(content, &hunks, file).map_err(|err| err.to_string())?;
+        } else {
+            let [only] = hunks.as_slice() else {
+                return Err(format!(
+                    "`{file}` does not exist. To create it, send one edit with an empty `old` and \
+                     the whole content as `new`"
+                ));
+            };
+            if !only.old.is_empty() {
+                return Err(format!(
+                    "`{file}` does not exist, so there is no `old` text to replace. Check the path \
+                     with list_files, or create the file with an empty `old`"
+                ));
+            }
+        }
+        Ok(Self {
+            id: uuid::Uuid::now_v7().to_string(),
+            file: file.to_owned(),
+            summary: summary.trim().to_owned(),
+            creates_file: content.is_none(),
+            hunks,
+            status: PatchStatus::Pending,
+        })
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum PatchError {
     #[error("the edit has no changes")]

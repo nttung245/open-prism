@@ -227,6 +227,7 @@ async fn use_link(
         }
         (None, Some(user)) => {
             users::set_password_hash(&mut *tx, &user.id, &hash).await?;
+            crate::mcp_tokens::revoke_for_user(&mut *tx, &user.id).await?;
             user.id
         }
         (None, None) => return Err(invalid_link()),
@@ -406,7 +407,10 @@ async fn change_password(
             "the current password is wrong",
         ));
     };
-    users::set_password_hash(&state.db, &user.id, &hash).await?;
+    let mut tx = state.db.begin().await?;
+    users::set_password_hash(&mut *tx, &user.id, &hash).await?;
+    crate::mcp_tokens::revoke_for_user(&mut *tx, &user.id).await?;
+    tx.commit().await?;
     let current = jar
         .get(SESSION_COOKIE)
         .map(|cookie| sessions::hash_value(cookie.value()));

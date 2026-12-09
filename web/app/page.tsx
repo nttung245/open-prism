@@ -1,4 +1,4 @@
-import { Settings } from "lucide-react";
+import { Plug, Settings } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import { UserMenu } from "@/components/account/user-menu";
@@ -19,6 +19,12 @@ export default function Home() {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <Link
+            href="/settings/mcp"
+            className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-sm hover:bg-panel"
+          >
+            <Plug className="size-4" /> MCP
+          </Link>
           <Link
             href="/settings"
             className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-sm hover:bg-panel"

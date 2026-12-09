@@ -244,11 +244,12 @@ async fn update(
         ));
     }
     if body.disabled == Some(true) {
-        // A locked account loses every session at once.
+        // A locked account loses its sessions and MCP tokens at once.
         sqlx::query("DELETE FROM sessions WHERE user_id = ?")
             .bind(&id)
             .execute(&mut *tx)
             .await?;
+        crate::mcp_tokens::revoke_for_user(&mut *tx, &id).await?;
     }
     tx.commit().await?;
     let record = users::get(&state.db, &id)

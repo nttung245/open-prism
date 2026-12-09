@@ -18,6 +18,10 @@ mod imports;
 mod jobs;
 #[cfg(test)]
 mod jobs_tests;
+mod mcp;
+#[cfg(test)]
+mod mcp_tests;
+mod mcp_tokens;
 mod members;
 #[cfg(test)]
 mod members_tests;
@@ -53,6 +57,7 @@ pub fn router(state: AppState) -> Router {
         .merge(imports::routes())
         .merge(word_import::routes())
         .merge(users::routes())
+        .merge(mcp_tokens::routes())
         .merge(members::routes());
 
     Router::new()
@@ -62,6 +67,7 @@ pub fn router(state: AppState) -> Router {
             state.clone(),
             crate::auth::require_session,
         ))
+        .merge(mcp::routes(state.clone()))
         .layer(TraceLayer::new_for_http())
         .with_state(state)
 }

@@ -10,7 +10,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::llm::ToolSpec;
-use crate::patch::{Hunk, Patch, PatchStatus, locate};
+use crate::patch::{Hunk, Patch};
 
 /// Longest file content returned by `read_file`.
 const MAX_READ_BYTES: usize = 60_000;
@@ -386,33 +386,8 @@ struct ProposeArgs {
 
 fn propose_edit(ctx: &ToolContext, args: ProposeArgs) -> Result<Patch, String> {
     let (rel, full) = project_path(ctx, &args.path)?;
-    let exists = full.exists();
-    let creates_file = !exists;
-    if creates_file {
-        let [only] = args.edits.as_slice() else {
-            return Err(format!(
-                "`{rel}` does not exist. To create it, send one edit with an empty `old` and \
-                 the whole content as `new`"
-            ));
-        };
-        if !only.old.is_empty() {
-            return Err(format!(
-                "`{rel}` does not exist, so there is no `old` text to replace. Check the path \
-                 with list_files, or create the file with an empty `old`"
-            ));
-        }
-    } else {
-        let text = read_text(&full, &rel)?;
-        locate(&text, &args.edits, rel.as_str()).map_err(|err| err.to_string())?;
-    }
-    Ok(Patch {
-        id: uuid::Uuid::now_v7().to_string(),
-        file: rel.as_str().to_owned(),
-        summary: args.summary.trim().to_owned(),
-        creates_file,
-        hunks: args.edits,
-        status: PatchStatus::Pending,
-    })
+    let content = full.exists().then(|| read_text(&full, &rel)).transpose()?;
+    Patch::propose(rel.as_str(), content.as_deref(), &args.summary, args.edits)
 }
 
 #[cfg(test)]

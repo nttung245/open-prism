@@ -314,13 +314,23 @@ pub async fn load(
     project_id: &str,
     run_id: &str,
 ) -> Result<CompileResult, ApiError> {
+    find_result(state, project_id, run_id)
+        .await?
+        .ok_or_else(|| ApiError::not_found("no such compilation"))
+}
+
+pub async fn find_result(
+    state: &AppState,
+    project_id: &str,
+    run_id: &str,
+) -> Result<Option<CompileResult>, ApiError> {
     let json: Option<String> =
         sqlx::query_scalar("SELECT result_json FROM compile_runs WHERE project_id = ? AND id = ?")
             .bind(project_id)
             .bind(run_id)
             .fetch_optional(&state.db)
             .await?;
-    parse(json).ok_or_else(|| ApiError::not_found("no such compilation"))
+    Ok(parse(json))
 }
 
 pub async fn latest(state: &AppState, project_id: &str) -> Result<Option<CompileResult>, ApiError> {
