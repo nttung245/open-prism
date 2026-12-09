@@ -122,7 +122,7 @@ async fn decide(
     CurrentUser(principal): CurrentUser,
     Path(id): Path<String>,
     Json(request): Json<DecisionsRequest>,
-) -> Result<Sse<impl Stream<Item = Result<Event, Infallible>>>, ApiError> {
+) -> Result<Response, ApiError> {
     thread_access(&state, &principal, &id).await?;
     chat::decide(&state, &id, request).await
 }

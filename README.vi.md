@@ -26,9 +26,8 @@ Open Prism là bản thay thế mã nguồn mở mà bạn tự chạy:
 
 - **Bạn tự chọn mô hình.** OpenAI, Anthropic, Gemini, DeepSeek, Mistral, OpenRouter, Groq, xAI
   và OpenCode Go, hoặc mô hình chạy ngay trên máy qua Ollama, vLLM, LM Studio và llama.cpp.
-- **File vẫn là của bạn.** Mỗi project là một thư mục `.tex` bình thường trên ổ đĩa, và ứng
-  dụng chỉ lắng nghe ở `127.0.0.1`. Không có gì rời khỏi máy, ngoài các yêu cầu gửi tới nhà
-  cung cấp mô hình mà bạn chọn.
+- **File vẫn là của bạn.** Mỗi project là một thư mục `.tex` bình thường trên ổ đĩa. Ứng dụng mặc
+  định lắng nghe ở `127.0.0.1`. Bạn chọn nhà cung cấp mô hình và MCP client được truy cập dự án.
 - **AI đề xuất, bạn quyết định.** Mọi chỉnh sửa hiện ra dưới dạng diff để bạn chấp nhận hay từ
   chối. Không có gì được ghi trước khi bạn quyết, và mọi thay đổi đều vào lịch sử phiên bản để
   có thể quay lại.
@@ -85,6 +84,17 @@ just start      # chạy cả hai và in ra link đăng nhập
 3. Ở mục **Models**, chọn một mô hình cho **Agent** (trợ lý) và, nếu muốn, một mô hình nhanh
    hơn cho **Fast** (thao tác nhanh, gợi ý khi gõ, ảnh thành LaTeX). Bấm **Save models**.
 4. Tạo một project, biên dịch bằng `Ctrl+Enter`, và mở trợ lý bằng nút hình robot.
+
+### Kết nối model bên ngoài qua MCP
+
+Từ danh sách dự án, mở **MCP** và tạo token riêng cho client. Dùng URL `/api/mcp` hiển thị trên
+trang với transport **Streamable HTTP** và header `Authorization: Bearer <token>`. Nếu client chạy
+ở máy khác hoặc trên cloud, dùng địa chỉ HTTPS của Open Prism ở server mode. Token có hạn 30 ngày
+và có thể thu hồi ngay trên trang **MCP**.
+
+Model có thể liệt kê dự án theo quyền của tài khoản, đọc tệp văn bản, chạy biên dịch LaTeX, xem
+chẩn đoán và gửi đề xuất sửa. Để duyệt đề xuất, mở trợ lý trong dự án rồi chọn hội thoại
+`MCP · <tên tệp>`. [Ví dụ cấu hình Codex](README.md#connect-an-external-mcp-client).
 
 ### Nhập tài liệu Word
 

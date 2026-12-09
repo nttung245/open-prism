@@ -47,14 +47,24 @@ async fn start(
     ProjectAccess { id, principal, .. }: ProjectAccess,
     Query(query): Query<CompileQuery>,
 ) -> Result<(StatusCode, Json<CompileStarted>), ApiError> {
-    let project = projects::get(&state, &id).await?;
-    let target = query.file.as_deref().map(RelPath::parse).transpose()?;
+    let result = start_project(&state, &id, principal.user_id(), query.file.as_deref()).await?;
+    Ok((StatusCode::ACCEPTED, Json(result)))
+}
+
+pub(super) async fn start_project(
+    state: &AppState,
+    id: &str,
+    author: Option<&str>,
+    file: Option<&str>,
+) -> Result<CompileStarted, ApiError> {
+    let project = projects::get(state, id).await?;
+    let target = file.map(RelPath::parse).transpose()?;
     if let Some(file) = &target {
         let extension = file.extension().map(str::to_ascii_lowercase);
         if !matches!(extension.as_deref(), Some("tex" | "ltx" | "latex")) {
             return Err(ApiError::bad_request("select a LaTeX document to compile"));
         }
-        let resolved = resolve(&state.paths.project_dir(&id), file)?;
+        let resolved = resolve(&state.paths.project_dir(id), file)?;
         match tokio::fs::metadata(resolved).await {
             Ok(metadata) if metadata.is_file() => {}
             Ok(_) => return Err(ApiError::bad_request("the compile target must be a file")),
@@ -64,11 +74,9 @@ async fn start(
             Err(err) => return Err(ApiError::internal(err)),
         }
     }
-    let run_id = state
-        .compiler
-        .start(&state, &project, principal.user_id(), target)?;
-    projects::touch(&state, &id).await?;
-    Ok((StatusCode::ACCEPTED, Json(CompileStarted { run_id })))
+    let run_id = state.compiler.start(state, &project, author, target)?;
+    projects::touch(state, id).await?;
+    Ok(CompileStarted { run_id })
 }
 
 /// The newest finished compilation, or `null` if the project was never compiled.
