@@ -33,6 +33,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { confirmAction } from "@/components/ui/alert";
 import { Button, IconButton } from "@/components/ui/button";
 import { type DraftImage, imageCaption, imageUploads } from "@/lib/ai/images";
 import { parseReasoning, REASONING_OPTIONS } from "@/lib/ai/reasoning";
@@ -547,7 +548,7 @@ export function AssistantPanel({
       }}
     >
       {draggingFiles && (
-        <div className="pointer-events-none absolute inset-2 z-10 flex items-center justify-center rounded-md border-2 border-dashed border-accent bg-panel/95 text-sm text-accent">
+        <div className="pointer-events-none absolute inset-2 z-10 flex items-center justify-center rounded-xl border-2 border-dashed border-accent bg-panel/95 text-sm text-accent">
           Drop images to attach
         </div>
       )}
@@ -580,7 +581,12 @@ export function AssistantPanel({
             className="hover:text-danger"
             disabled={busy}
             onClick={async () => {
-              if (!window.confirm("Delete this conversation?")) return;
+              const ok = await confirmAction({
+                title: "Delete this conversation?",
+                confirmLabel: "Delete",
+                destructive: true,
+              });
+              if (!ok) return;
               await apiFetch(`/api/ai/threads/${threadId}`, {
                 method: "DELETE",
               });
@@ -597,7 +603,7 @@ export function AssistantPanel({
           href="/settings"
           aria-label="AI settings"
           title="AI settings"
-          className="inline-flex size-7 items-center justify-center rounded-md text-muted hover:bg-zinc-200/60 hover:text-foreground dark:hover:bg-zinc-800/60"
+          className="inline-flex size-7 items-center justify-center rounded-md text-muted hover:bg-fill hover:text-foreground"
         >
           <Settings className="size-4" />
         </Link>
@@ -689,7 +695,7 @@ export function AssistantPanel({
             {images.map((image) => (
               <li
                 key={image.key}
-                className="relative flex max-w-40 flex-col gap-0.5 rounded-md border border-border bg-panel p-1"
+                className="relative flex max-w-40 flex-col gap-0.5 rounded-lg bg-fill p-1"
               >
                 {/* biome-ignore lint/performance/noImgElement: a local object URL, not an optimisable asset. */}
                 <img
@@ -728,7 +734,7 @@ export function AssistantPanel({
                 : "Ask or describe a change… (Enter to send, Shift+Enter for a new line)"
           }
           disabled={noModel}
-          className="w-full resize-none rounded-md border border-border bg-background px-2 py-1.5 text-sm outline-none focus:border-accent"
+          className="w-full resize-none rounded-xl border border-transparent bg-fill px-3 py-2 text-sm outline-none placeholder:text-muted focus:border-accent focus:bg-card focus:ring-3 focus:ring-accent/20"
         />
         <div className="mt-1 flex items-center gap-2">
           <div className="relative min-w-0 flex-1">
@@ -918,7 +924,7 @@ function ToolChip({
         <summary className="cursor-pointer list-none hover:text-foreground">
           {label}
         </summary>
-        <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap rounded bg-background p-2 font-mono text-[11px]">
+        <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap rounded-lg bg-fill p-2 font-mono text-[11px]">
           {result.content}
         </pre>
       </details>
@@ -944,7 +950,7 @@ function UserBubble({
               target="_blank"
               rel="noreferrer"
               title={image.caption ? `${image.caption} (open)` : "Open image"}
-              className="flex max-w-40 flex-col gap-0.5 rounded-md border border-border bg-panel p-1 hover:border-accent"
+              className="flex max-w-40 flex-col gap-0.5 rounded-lg bg-fill p-1 ring-accent hover:ring-1"
             >
               {/* biome-ignore lint/performance/noImgElement: served by the API with its token cookie. */}
               <img

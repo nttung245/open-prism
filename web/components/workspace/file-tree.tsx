@@ -78,9 +78,7 @@ export function FileTree({
         <li key={node.path}>
           <div
             className={`group flex h-7 items-center gap-1 rounded-md pr-1 text-sm ${
-              isActive
-                ? "bg-accent-soft text-foreground"
-                : "hover:bg-zinc-200/50 dark:hover:bg-zinc-800/50"
+              isActive ? "bg-accent-soft text-foreground" : "hover:bg-fill"
             }`}
             style={{ paddingLeft: 6 + depth * 14 }}
           >

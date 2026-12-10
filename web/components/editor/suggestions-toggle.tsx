@@ -27,7 +27,7 @@ export function SuggestionsToggle({
       aria-pressed={on}
       aria-label={label}
       title={label}
-      className={`inline-flex size-7 items-center justify-center rounded-md transition-colors hover:bg-zinc-200/60 focus-visible:outline-2 focus-visible:outline-accent dark:hover:bg-zinc-800/60 ${
+      className={`inline-flex size-7 items-center justify-center rounded-md transition-colors hover:bg-fill focus-visible:outline-2 focus-visible:outline-accent ${
         on ? "text-accent" : "text-muted opacity-60"
       }`}
     >

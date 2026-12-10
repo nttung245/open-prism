@@ -6,7 +6,7 @@ test("connects a client through MCP and applies its proposal in the browser", as
   request,
 }) => {
   await page.goto(`/login?token=${ACCESS_TOKEN}`);
-  await page.getByRole("link", { name: "MCP", exact: true }).click();
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "MCP connections" }),
   ).toBeVisible();

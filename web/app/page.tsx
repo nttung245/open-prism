@@ -1,4 +1,4 @@
-import { Plug, Settings } from "lucide-react";
+import { Settings } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import { UserMenu } from "@/components/account/user-menu";
@@ -10,36 +10,34 @@ import { ApiStatus } from "./api-status";
 
 export default function Home() {
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-8 px-6 py-12">
-      <header className="flex flex-wrap items-end justify-between gap-4">
+    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-8 px-4 pt-10 pb-8 sm:px-6 sm:pt-14">
+      <header className="flex items-start justify-between gap-4 px-1">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Open Prism</h1>
-          <p className="mt-1 text-sm text-muted">
+          <h1 className="text-[32px] leading-tight font-bold tracking-tight">
+            Open Prism
+          </h1>
+          <p className="mt-1 text-[15px] text-muted">
             LaTeX editor with AI assistance that works with any LLM provider.
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <Link
-            href="/settings/mcp"
-            className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-sm hover:bg-panel"
-          >
-            <Plug className="size-4" /> MCP
-          </Link>
+        <div className="flex items-center gap-1 pt-1">
           <Link
             href="/settings"
-            className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-sm hover:bg-panel"
+            aria-label="Settings"
+            title="Settings"
+            className="inline-flex size-9 items-center justify-center rounded-full text-muted transition-colors hover:bg-fill hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent"
           >
-            <Settings className="size-4" /> Settings
+            <Settings className="size-[18px]" />
           </Link>
           <UserMenu />
         </div>
       </header>
       <Suspense
-        fallback={<p className="text-sm text-muted">Loading projects…</p>}
+        fallback={<p className="px-1 text-sm text-muted">Loading projects…</p>}
       >
         <Projects />
       </Suspense>
-      <footer className="mt-auto">
+      <footer className="mt-auto px-1">
         <Suspense fallback={null}>
           <ApiStatus />
         </Suspense>

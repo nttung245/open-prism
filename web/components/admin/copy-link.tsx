@@ -18,7 +18,7 @@ export function CopyLink({ link, note }: { link: string; note: string }) {
     }
   };
   return (
-    <div className="flex flex-col gap-1 rounded-md border border-accent/40 bg-accent/5 p-2">
+    <div className="flex flex-col gap-2 rounded-xl bg-accent-soft p-3">
       <p className="text-xs">{note}</p>
       <div className="flex gap-2">
         <input
@@ -27,7 +27,7 @@ export function CopyLink({ link, note }: { link: string; note: string }) {
           value={link}
           aria-label="One-time link"
           onFocus={(event) => event.target.select()}
-          className="min-w-0 flex-1 rounded-md border border-border bg-background px-2 py-1 font-mono text-xs"
+          className="h-8.5 min-w-0 flex-1 rounded-[10px] bg-card px-3 font-mono text-xs outline-none ring-1 ring-border focus:ring-2 focus:ring-accent/40"
         />
         <Button onClick={() => void copy()}>
           {copied ? <Check className="size-4" /> : <Copy className="size-4" />}

@@ -20,6 +20,7 @@ import {
   Undo2,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { askText, confirmAction } from "@/components/ui/alert";
 import { Button, IconButton } from "@/components/ui/button";
 import { errorMessage } from "@/lib/api/client";
 import { type Against, historyApi } from "@/lib/api/history";
@@ -83,15 +84,18 @@ function timeAgo(ms: number, now = Date.now()): string {
 }
 
 /** Asks for a label; `undefined` when cancelled, `null` to remove it. */
-function askLabel(message: string, current: string | null) {
-  const answer = window.prompt(message, current ?? "");
+async function askLabel(title: string, current: string | null) {
+  const answer = await askText({
+    title,
+    message: current === null ? undefined : "Leave it empty to remove it.",
+    label: "Label",
+    initial: current ?? "",
+    maxLength: MAX_LABEL,
+    allowEmpty: current !== null,
+    confirmLabel: "Save",
+  });
   if (answer === null) return undefined;
-  const label = answer.trim();
-  if (label.length > MAX_LABEL) {
-    window.alert(`A label has at most ${MAX_LABEL} characters.`);
-    return undefined;
-  }
-  return label || null;
+  return answer || null;
 }
 
 /** The project's timeline: saved versions, what changed, and restoring them. */
@@ -132,8 +136,8 @@ export function HistoryPanel({
     }
   };
 
-  const saveVersion = () => {
-    const label = askLabel("Name this version", null);
+  const saveVersion = async () => {
+    const label = await askLabel("Name this version", null);
     if (!label) return;
     void run(async () => {
       await store.flush();
@@ -142,11 +146,8 @@ export function HistoryPanel({
     });
   };
 
-  const setLabel = (snapshot: Snapshot) => {
-    const label = askLabel(
-      "Label of this version (empty to remove it)",
-      snapshot.label,
-    );
+  const setLabel = async (snapshot: Snapshot) => {
+    const label = await askLabel("Label this version", snapshot.label);
     if (label === undefined) return;
     void run(async () => {
       await historyApi.setLabel(projectId, snapshot.rev, label);
@@ -154,19 +155,25 @@ export function HistoryPanel({
     });
   };
 
-  const restore = (snapshot: Snapshot, file?: ChangedFile) => {
+  const restore = async (snapshot: Snapshot, file?: ChangedFile) => {
     const name = snapshot.label
       ? `“${snapshot.label}”`
       : `the version of ${new Date(snapshot.createdAt).toLocaleString()}`;
     if (!file) {
-      const ok = window.confirm(
-        `Restore the whole project to ${name}?\n\nThe current files are saved in the history first, so this can be undone.`,
-      );
+      const ok = await confirmAction({
+        title: `Restore the whole project to ${name}?`,
+        message:
+          "The current files are saved in the history first, so this can be undone.",
+        confirmLabel: "Restore",
+      });
       if (!ok) return;
     } else if (file.newSize === null) {
-      const ok = window.confirm(
-        `${file.path} is not in ${name}: restoring it deletes the file.\n\nThe current files are saved in the history first.`,
-      );
+      const ok = await confirmAction({
+        title: `Delete ${file.path}?`,
+        message: `It is not in ${name}, so restoring it deletes the file. The current files are saved in the history first.`,
+        confirmLabel: "Restore",
+        destructive: true,
+      });
       if (!ok) return;
     }
     void run(async () => {
@@ -454,7 +461,7 @@ function SnapshotDetails({
             : "No file changed."}
         </p>
       ) : (
-        <ul className="flex flex-col rounded-md border border-border">
+        <ul className="flex flex-col overflow-hidden rounded-xl bg-fill/50">
           {files.map((file) => (
             <li
               key={file.path}

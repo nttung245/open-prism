@@ -18,7 +18,7 @@ function inline(text: string, keyPrefix: string): ReactNode[] {
       parts.push(
         <code
           key={`${keyPrefix}-${index}`}
-          className="rounded bg-zinc-200/70 px-1 py-px font-mono text-[0.85em] dark:bg-zinc-800"
+          className="rounded-md bg-fill px-1 py-px font-mono text-[0.85em]"
         >
           {token.slice(1, -1)}
         </code>,
@@ -53,7 +53,7 @@ export function Markdown({ text }: { text: string }) {
       blocks.push(
         <pre
           key={key++}
-          className="my-2 overflow-x-auto rounded-md bg-zinc-100 p-2 font-mono text-xs dark:bg-zinc-900"
+          className="my-2 overflow-x-auto rounded-xl bg-fill/70 p-2.5 font-mono text-xs"
         >
           {code.join("\n")}
         </pre>,

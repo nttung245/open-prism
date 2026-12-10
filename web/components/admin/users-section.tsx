@@ -3,7 +3,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FolderKanban, Link2, Lock, LockOpen, Plus } from "lucide-react";
 import { type SubmitEvent, useState } from "react";
+import { confirmAction } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Group, Section } from "@/components/ui/group";
 import { FIELD } from "@/components/ui/modal";
 import { apiJson, errorMessage } from "@/lib/api/client";
 import type { CreateUserRequest } from "@/lib/api/types/CreateUserRequest";
@@ -34,30 +36,28 @@ export function UsersSection({ me }: { me: string }) {
   const active = users.data?.filter((user) => !user.disabled) ?? [];
 
   return (
-    <section className="flex flex-col gap-4">
-      <div>
-        <h2 className="text-lg font-semibold">People</h2>
-        <p className="text-sm text-muted">
-          Nobody signs up by themselves: add people here and send each one the
-          link to set their password. A locked account cannot sign in, and its
-          sessions end at once.
-        </p>
-      </div>
+    <Section
+      id="people"
+      title="People"
+      description="Nobody signs up by themselves: add people here and send each one the link to set their password. A locked account cannot sign in, and its sessions end at once."
+    >
       {users.error && (
-        <p className="text-sm text-danger">{errorMessage(users.error)}</p>
+        <p className="px-1 text-sm text-danger">{errorMessage(users.error)}</p>
       )}
-      <ul className="flex flex-col divide-y divide-border rounded-lg border border-border">
-        {users.data?.map((user) => (
-          <UserRow
-            key={user.id}
-            user={user}
-            isMe={user.id === me}
-            others={active.filter((other) => other.id !== user.id)}
-          />
-        ))}
-      </ul>
+      {users.data && users.data.length > 0 && (
+        <Group as="ul">
+          {users.data.map((user) => (
+            <UserRow
+              key={user.id}
+              user={user}
+              isMe={user.id === me}
+              others={active.filter((other) => other.id !== user.id)}
+            />
+          ))}
+        </Group>
+      )}
       <AddUser />
-    </section>
+    </Section>
   );
 }
 
@@ -97,10 +97,10 @@ function AddUser() {
     <form
       onSubmit={onSubmit}
       noValidate
-      className="grid gap-2 rounded-lg border border-dashed border-border p-4 sm:grid-cols-[1fr_1fr_7rem]"
+      className="grid gap-4 rounded-2xl bg-card p-4 shadow-card sm:grid-cols-[1fr_1fr_8rem]"
     >
-      <p className="text-sm font-medium sm:col-span-3">Add a person</p>
-      <label className="flex flex-col gap-1 text-xs text-muted">
+      <p className="text-[15px] font-semibold sm:col-span-3">Add a person</p>
+      <label className="flex flex-col gap-1.5 text-[13px] font-medium text-foreground/85">
         User name
         <input
           name="new-username"
@@ -112,7 +112,7 @@ function AddUser() {
           className={FIELD}
         />
       </label>
-      <label className="flex flex-col gap-1 text-xs text-muted">
+      <label className="flex flex-col gap-1.5 text-[13px] font-medium text-foreground/85">
         Name
         <input
           name="new-display-name"
@@ -122,7 +122,7 @@ function AddUser() {
           className={FIELD}
         />
       </label>
-      <label className="flex flex-col gap-1 text-xs text-muted">
+      <label className="flex flex-col gap-1.5 text-[13px] font-medium text-foreground/85">
         Role
         <select
           name="new-role"
@@ -147,7 +147,7 @@ function AddUser() {
           />
         </div>
       )}
-      <div className="sm:col-span-3">
+      <div className="flex justify-end sm:col-span-3">
         <Button type="submit" variant="primary" disabled={create.isPending}>
           <Plus className="size-4" /> Add
         </Button>
@@ -185,23 +185,23 @@ function UserRow({
     <li className="flex flex-col gap-2 px-4 py-3">
       <div className="flex flex-wrap items-center gap-2">
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium">
+          <p className="truncate text-[15px] font-medium">
             {user.displayName}
             {isMe && (
               <span className="ml-2 text-xs font-normal text-muted">you</span>
             )}
             {user.disabled && (
-              <span className="ml-2 rounded bg-red-100 px-1.5 py-0.5 text-xs font-normal text-danger dark:bg-red-950/50">
+              <span className="ml-2 rounded-full bg-danger/12 px-2 py-px text-[11px] font-medium text-danger">
                 Locked
               </span>
             )}
             {!user.hasPassword && !user.disabled && (
-              <span className="ml-2 rounded bg-panel px-1.5 py-0.5 text-xs font-normal text-muted">
+              <span className="ml-2 rounded-full bg-fill px-2 py-px text-[11px] font-medium text-muted">
                 No password yet
               </span>
             )}
           </p>
-          <p className="truncate text-xs text-muted">
+          <p className="mt-0.5 truncate text-[13px] text-muted">
             {user.username} · added {day(user.createdAt)} · last sign-in{" "}
             {day(user.lastLoginAt)}
           </p>
@@ -213,13 +213,14 @@ function UserRow({
           onChange={(event) =>
             update.mutate({ role: event.target.value as UserRole })
           }
-          className="rounded-md border border-border bg-background px-1.5 py-1 text-xs"
+          className="h-7 rounded-lg border border-transparent bg-fill pl-2.5 text-xs text-foreground outline-none hover:bg-fill-strong focus:border-accent focus:ring-2 focus:ring-accent/20"
         >
           <option value="user">User</option>
           <option value="admin">Admin</option>
         </select>
         {!user.disabled && (
           <Button
+            size="sm"
             disabled={link.isPending}
             onClick={() => link.mutate()}
             title="A new link to set the password; older links stop working"
@@ -229,6 +230,7 @@ function UserRow({
         )}
         {user.disabled && (
           <Button
+            size="sm"
             onClick={() => setProjectsOpen((value) => !value)}
             aria-expanded={projectsOpen}
           >
@@ -236,17 +238,20 @@ function UserRow({
           </Button>
         )}
         <Button
+          size="sm"
           variant={user.disabled ? "secondary" : "danger"}
           disabled={update.isPending}
-          onClick={() => {
-            if (
+          onClick={async () => {
+            const ok =
               user.disabled ||
-              window.confirm(
-                `Lock ${user.displayName}? They are signed out everywhere and cannot sign in until unlocked.`,
-              )
-            ) {
-              update.mutate({ disabled: !user.disabled });
-            }
+              (await confirmAction({
+                title: `Lock ${user.displayName}?`,
+                message:
+                  "They are signed out everywhere and cannot sign in until unlocked.",
+                confirmLabel: "Lock",
+                destructive: true,
+              }));
+            if (ok) update.mutate({ disabled: !user.disabled });
           }}
         >
           {user.disabled ? (
@@ -300,7 +305,7 @@ function LockedProjects({
     return <p className="text-xs text-muted">Not in any project.</p>;
   }
   return (
-    <ul className="flex flex-col gap-1 rounded-md bg-panel p-2">
+    <ul className="flex flex-col gap-1 rounded-xl bg-fill/60 p-2">
       {projects.data.map((project) => (
         <LockedProject
           key={project.id}
@@ -347,7 +352,7 @@ function LockedProject({
             aria-label={`New owner of ${project.name}`}
             value={target}
             onChange={(event) => setTarget(event.target.value)}
-            className="rounded-md border border-border bg-background px-1.5 py-1 text-xs"
+            className="h-7 rounded-lg border border-transparent bg-fill pl-2.5 text-xs text-foreground outline-none hover:bg-fill-strong focus:border-accent focus:ring-2 focus:ring-accent/20"
           >
             <option value="">Hand over to…</option>
             {others.map((other) => (

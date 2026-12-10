@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { askText } from "@/components/ui/alert";
 import { Button, IconButton } from "@/components/ui/button";
 import { errorMessage } from "@/lib/api/client";
 import { postEventStream } from "@/lib/api/sse";
@@ -88,12 +89,22 @@ export function InlineActions({
     let instruction: string | undefined;
     if (choice.action === "translate") {
       instruction =
-        window.prompt("Translate into which language?", "English") ?? undefined;
+        (await askText({
+          title: "Translate the selection",
+          label: "Language",
+          initial: "English",
+          confirmLabel: "Translate",
+        })) ?? undefined;
       if (!instruction) return;
     } else if (choice.action === "custom") {
       instruction =
-        window.prompt("What should be done with the selected text?") ??
-        undefined;
+        (await askText({
+          title: "Ask about the selection",
+          message: "What should be done with the selected text?",
+          label: "Instruction",
+          placeholder: "e.g. Make it more formal",
+          confirmLabel: "Run",
+        })) ?? undefined;
       if (!instruction) return;
     }
     abort.current?.abort();
@@ -156,13 +167,13 @@ export function InlineActions({
           <Sparkles className="size-3.5 text-accent" /> AI
         </Button>
         {open && (
-          <ul className="absolute top-8 right-0 z-20 w-48 rounded-md border border-border bg-background py-1 text-sm shadow-lg">
+          <ul className="animate-pop-in absolute top-8 right-0 z-20 w-52 rounded-xl bg-card p-1 text-sm shadow-popover">
             {ACTIONS.map((choice) => (
               <li key={choice.action}>
                 <button
                   type="button"
                   onClick={() => void start(choice)}
-                  className="w-full px-3 py-1.5 text-left hover:bg-panel"
+                  className="w-full rounded-lg px-2.5 py-1.5 text-left hover:bg-fill"
                 >
                   {choice.label}
                 </button>
@@ -175,7 +186,7 @@ export function InlineActions({
                   setOpen(false);
                   imagePicker.current?.click();
                 }}
-                className="w-full px-3 py-1.5 text-left hover:bg-panel"
+                className="w-full rounded-lg px-2.5 py-1.5 text-left hover:bg-fill"
               >
                 Image to LaTeX…
               </button>
@@ -197,7 +208,7 @@ export function InlineActions({
         />
       </div>
       {run && (
-        <div className="absolute inset-x-3 top-12 z-10 max-h-[60%] overflow-auto rounded-lg border border-border bg-background p-3 shadow-xl">
+        <div className="absolute inset-x-3 top-12 z-10 max-h-[60%] overflow-auto rounded-2xl bg-card p-4 shadow-popover">
           <div className="mb-2 flex items-center gap-2 text-xs text-muted">
             <Sparkles className="size-3.5 text-accent" />
             <span className="font-medium text-foreground">{run.label}</span>

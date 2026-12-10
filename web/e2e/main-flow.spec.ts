@@ -151,7 +151,7 @@ test("import, edit, compile, and accept an edit from the assistant", async ({
 
   let projectId = "";
   await test.step("import a ZIP", async () => {
-    await page.getByRole("link", { name: "All projects" }).click();
+    await page.getByRole("button", { name: "Back" }).click();
     await page
       .locator('input[type="file"][accept*="zip"]')
       .setInputFiles(PAPER_ZIP);
@@ -161,6 +161,14 @@ test("import, edit, compile, and accept an edit from the assistant", async ({
     await expect(
       page.getByRole("button", { name: "sections", exact: false }),
     ).toBeVisible();
+  });
+
+  await test.step("Back from Settings returns to the open project", async () => {
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Settings" }).click();
+    await expect(page).toHaveURL(/\/settings$/);
+    await page.getByRole("button", { name: "Back" }).click();
+    await expect(page).toHaveURL(new RegExp(`/project/${projectId}$`));
   });
 
   await test.step("edit main.tex and wait for autosave", async () => {
@@ -214,7 +222,7 @@ test("import, edit, compile, and accept an edit from the assistant", async ({
   });
 
   await test.step("download the project as 7z", async () => {
-    await page.getByRole("button", { name: "Download project" }).click();
+    await page.getByRole("button", { name: "More", exact: true }).click();
     const downloading = page.waitForEvent("download");
     await page.getByRole("menuitem", { name: "7z" }).click();
     const download = await downloading;

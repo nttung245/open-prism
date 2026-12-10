@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  ArrowLeftRight,
   Download,
   LoaderCircle,
   Maximize2,
@@ -19,6 +20,7 @@ import {
 } from "react";
 import { IconButton } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
+import { NumberField } from "@/components/ui/number-field";
 import type { PdfRect } from "@/lib/api/types/PdfRect";
 import {
   captureScale,
@@ -48,10 +50,10 @@ type PageLink = { id: string; destination: Destination; rect: Rect };
 
 const PADDING = 16;
 const GAP = 12;
-const MIN_SCALE = 0.25;
-const MAX_SCALE = 5;
-const clampScale = (scale: number) =>
-  Math.min(Math.max(scale, MIN_SCALE), MAX_SCALE);
+const MIN_ZOOM = 25;
+const MAX_ZOOM = 500;
+const clampZoom = (percent: number) =>
+  Math.min(Math.max(percent, MIN_ZOOM), MAX_ZOOM);
 
 /** Where the reader is, or the point under the cursor during a trackpad gesture. */
 type Anchor = {
@@ -103,7 +105,8 @@ export function PdfViewer({
   const container = useRef<HTMLDivElement>(null);
   const [doc, setDoc] = useState<pdfjs.PDFDocumentProxy | null>(null);
   const [sizes, setSizes] = useState<Size[]>([]);
-  const [scale, setScale] = useState(1);
+  const [zoomPercent, setZoomPercent] = useState(100);
+  const scale = zoomPercent / 100;
   const [fitWidth, setFitWidth] = useState(true);
   const [expanded, setExpanded] = useState(false);
   const expandButton = useRef<HTMLButtonElement>(null);
@@ -206,7 +209,8 @@ export function PdfViewer({
       const next = (element.clientWidth - 2 * PADDING) / widest;
       if (next > 0) {
         captureAnchor();
-        setScale(clampScale(next));
+        // Round down so the page never grows past the available width.
+        setZoomPercent(clampZoom(Math.floor(next * 10_000) / 100));
       }
     };
     fit();
@@ -260,12 +264,15 @@ export function PdfViewer({
 
   const zoom = useCallback(
     (factor: number, point?: Point) => {
+      if (factor === 1) return;
       const current = layout.current.scale;
-      const next = clampScale(current * factor);
+      const apply = (percent: number) =>
+        clampZoom(Math.round(percent * factor * 100) / 100);
+      const next = apply(current * 100) / 100;
       if (!Number.isFinite(next) || current === next) return;
       captureAnchor(point);
       setFitWidth(false);
-      setScale((scale) => clampScale(scale * factor));
+      setZoomPercent(apply);
     },
     [captureAnchor],
   );
@@ -416,7 +423,7 @@ export function PdfViewer({
   };
 
   const viewer = (
-    <div className="flex h-full min-h-0 flex-col bg-zinc-100 dark:bg-zinc-900">
+    <div className="flex h-full min-h-0 flex-col bg-canvas">
       <div className="flex h-9 shrink-0 items-center gap-1 border-b border-border bg-background px-2 text-xs text-muted">
         <span className="tabular-nums">
           {sizes.length > 0 ? `${currentPage} / ${sizes.length}` : "—"}
@@ -437,15 +444,19 @@ export function PdfViewer({
         >
           <ZoomOut className="size-4" />
         </IconButton>
-        <IconButton
-          label="Fit width"
-          onClick={() => setFitWidth(true)}
+        <NumberField
+          label="PDF zoom percentage"
+          value={zoomPercent}
+          min={MIN_ZOOM}
+          max={MAX_ZOOM}
+          unit="%"
           disabled={!doc}
-          aria-pressed={fitWidth}
-          className="w-11 tabular-nums"
-        >
-          {Math.round(scale * 100)}%
-        </IconButton>
+          onCommit={(percent) => {
+            if (percent !== zoomPercent) captureAnchor();
+            setFitWidth(false);
+            setZoomPercent(percent);
+          }}
+        />
         <IconButton
           label="Zoom in"
           title="Zoom in (Ctrl+Alt+=)"
@@ -454,6 +465,14 @@ export function PdfViewer({
           disabled={!doc}
         >
           <ZoomIn className="size-4" />
+        </IconButton>
+        <IconButton
+          label="Fit width"
+          onClick={() => setFitWidth(true)}
+          disabled={!doc}
+          aria-pressed={fitWidth}
+        >
+          <ArrowLeftRight className="size-4" />
         </IconButton>
         {!expanded && (
           <IconButton
@@ -482,7 +501,7 @@ export function PdfViewer({
             download={downloadName}
             aria-label="Download PDF"
             title="Download PDF"
-            className="inline-flex size-7 items-center justify-center rounded-md hover:bg-zinc-200/60 hover:text-foreground dark:hover:bg-zinc-800/60"
+            className="inline-flex size-7 items-center justify-center rounded-md hover:bg-fill hover:text-foreground"
           >
             <Download className="size-4" />
           </a>

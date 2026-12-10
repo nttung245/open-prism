@@ -1,9 +1,8 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft } from "lucide-react";
-import Link from "next/link";
 import { AiSettings } from "@/components/settings/settings-view";
+import { Page } from "@/components/ui/page";
 import { errorMessage } from "@/lib/api/client";
 import { fetchSession, SESSION_KEY } from "@/lib/auth";
 import { UsersSection } from "./users-section";
@@ -15,19 +14,21 @@ export function AdminView() {
 
   let body: React.ReactNode;
   if (session.isPending) {
-    body = <p className="text-sm text-muted">Loading…</p>;
+    body = <p className="px-1 text-sm text-muted">Loading…</p>;
   } else if (session.error) {
-    body = <p className="text-sm text-danger">{errorMessage(session.error)}</p>;
+    body = (
+      <p className="px-1 text-sm text-danger">{errorMessage(session.error)}</p>
+    );
   } else if (session.data?.mode !== "server") {
     body = (
-      <p className="text-sm text-muted">
+      <p className="px-1 text-sm text-muted">
         Accounts exist in server mode only. This Open Prism runs for one person
         on this computer.
       </p>
     );
   } else if (user?.role !== "admin") {
     body = (
-      <p role="alert" className="text-sm text-danger">
+      <p role="alert" className="px-1 text-sm text-danger">
         Only an admin can manage the server.
       </p>
     );
@@ -40,21 +41,5 @@ export function AdminView() {
     );
   }
 
-  return (
-    <main className="mx-auto flex w-full max-w-3xl flex-col gap-10 px-6 py-10">
-      <header className="flex items-center gap-3">
-        <Link
-          href="/"
-          aria-label="All projects"
-          className="inline-flex size-8 items-center justify-center rounded-md text-muted hover:bg-zinc-200/60 hover:text-foreground dark:hover:bg-zinc-800/60"
-        >
-          <ArrowLeft className="size-4" />
-        </Link>
-        <h1 className="text-2xl font-semibold tracking-tight">
-          Manage the server
-        </h1>
-      </header>
-      {body}
-    </main>
-  );
+  return <Page title="Manage the server">{body}</Page>;
 }
