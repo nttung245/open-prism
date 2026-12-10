@@ -1,10 +1,11 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Crown, LogOut, UserMinus, UserPlus, Users } from "lucide-react";
+import { Crown, LogOut, UserMinus, UserPlus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type SubmitEvent, useState } from "react";
-import { Button, IconButton } from "@/components/ui/button";
+import { confirmAction } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { FIELD, Modal } from "@/components/ui/modal";
 import { apiFetch, apiJson, errorMessage } from "@/lib/api/client";
 import type { MemberView } from "@/lib/api/types/MemberView";
@@ -20,31 +21,36 @@ import {
 } from "@/lib/members";
 import { useHydrated } from "@/lib/use-hydrated";
 
-/** The Members button of a project; nothing in single-user mode. */
-export function MembersButton({
+/** Whether people sign in (server mode), once the session is known. */
+export function useServerMode(): boolean {
+  const session = useQuery({ queryKey: SESSION_KEY, queryFn: fetchSession });
+  const hydrated = useHydrated();
+  return hydrated && session.data?.mode === "server";
+}
+
+/** The Members dialog of a project, for menus that open it; nothing in single-user mode. */
+export function ProjectMembersDialog({
   projectId,
   projectName,
+  open,
+  onClose,
 }: {
   projectId: string;
   projectName: string;
+  open: boolean;
+  onClose: () => void;
 }) {
   const session = useQuery({ queryKey: SESSION_KEY, queryFn: fetchSession });
-  const [open, setOpen] = useState(false);
   const hydrated = useHydrated();
   if (!hydrated || session.data?.mode !== "server") return null;
   return (
-    <>
-      <IconButton label="Members" onClick={() => setOpen(true)}>
-        <Users className="size-4" />
-      </IconButton>
-      <MembersDialog
-        projectId={projectId}
-        projectName={projectName}
-        me={session.data.user?.id ?? null}
-        open={open}
-        onClose={() => setOpen(false)}
-      />
-    </>
+    <MembersDialog
+      projectId={projectId}
+      projectName={projectName}
+      me={session.data.user?.id ?? null}
+      open={open}
+      onClose={onClose}
+    />
   );
 }
 
@@ -124,7 +130,7 @@ function MembersDialog({
         </p>
       )}
       {members.data && (
-        <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
+        <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-xl bg-fill/50">
           {members.data.map((member) => {
             const can = actionsOn(myRole, me, member);
             const busy =
@@ -158,7 +164,7 @@ function MembersDialog({
                         role: event.target.value as ProjectRole,
                       })
                     }
-                    className="rounded-md border border-border bg-background px-1.5 py-1 text-xs"
+                    className="h-7 rounded-lg border border-transparent bg-fill pl-2.5 text-xs text-foreground outline-none hover:bg-fill-strong focus:border-accent focus:ring-2 focus:ring-accent/20"
                   >
                     <option value="member">{ROLE_LABELS.member}</option>
                     <option value="manager">{ROLE_LABELS.manager}</option>
@@ -173,14 +179,13 @@ function MembersDialog({
                   <Button
                     disabled={busy}
                     title="Hand the project over; you stay on as a manager"
-                    onClick={() => {
-                      if (
-                        window.confirm(
-                          `Make ${member.displayName} the owner of "${projectName}"? You become a manager.`,
-                        )
-                      ) {
-                        handOver.mutate(member.userId);
-                      }
+                    onClick={async () => {
+                      const ok = await confirmAction({
+                        title: `Make ${member.displayName} the owner?`,
+                        message: `You become a manager of “${projectName}”.`,
+                        confirmLabel: "Make owner",
+                      });
+                      if (ok) handOver.mutate(member.userId);
                     }}
                   >
                     <Crown className="size-4" /> Make owner
@@ -190,14 +195,14 @@ function MembersDialog({
                   <Button
                     variant="danger"
                     disabled={busy}
-                    onClick={() => {
-                      if (
-                        window.confirm(
-                          `Remove ${member.displayName} from "${projectName}"? Their AI conversations in it are deleted.`,
-                        )
-                      ) {
-                        remove.mutate(member.userId);
-                      }
+                    onClick={async () => {
+                      const ok = await confirmAction({
+                        title: `Remove ${member.displayName}?`,
+                        message: `Their AI conversations in “${projectName}” are deleted.`,
+                        confirmLabel: "Remove",
+                        destructive: true,
+                      });
+                      if (ok) remove.mutate(member.userId);
                     }}
                   >
                     <UserMinus className="size-4" /> Remove
@@ -207,14 +212,14 @@ function MembersDialog({
                   <Button
                     variant="danger"
                     disabled={busy}
-                    onClick={() => {
-                      if (
-                        window.confirm(
-                          `Leave "${projectName}"? Your AI conversations in it are deleted.`,
-                        )
-                      ) {
-                        remove.mutate(member.userId);
-                      }
+                    onClick={async () => {
+                      const ok = await confirmAction({
+                        title: `Leave “${projectName}”?`,
+                        message: "Your AI conversations in it are deleted.",
+                        confirmLabel: "Leave",
+                        destructive: true,
+                      });
+                      if (ok) remove.mutate(member.userId);
                     }}
                   >
                     <LogOut className="size-4" /> Leave
@@ -257,7 +262,7 @@ function AddMember({ projectId }: { projectId: string }) {
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-2">
       <div className="flex flex-wrap items-end gap-2">
-        <label className="flex min-w-40 flex-1 flex-col gap-1 text-xs text-muted">
+        <label className="flex min-w-40 flex-1 flex-col gap-1.5 text-[13px] font-medium text-foreground/85">
           Add someone by user name
           <input
             name="member-username"
@@ -269,7 +274,7 @@ function AddMember({ projectId }: { projectId: string }) {
             className={FIELD}
           />
         </label>
-        <label className="flex flex-col gap-1 text-xs text-muted">
+        <label className="flex flex-col gap-1.5 text-[13px] font-medium text-foreground/85">
           Role
           <select
             name="member-role"

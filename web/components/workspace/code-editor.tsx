@@ -269,6 +269,7 @@ function toCmDiagnostics(
 export function CodeEditor({
   path,
   revision,
+  fontSize,
   getState,
   diagnostics,
   onChange,
@@ -278,6 +279,7 @@ export function CodeEditor({
   path: string;
   /** Changes when the store replaced the document's state (load, reload from disk). */
   revision: number;
+  fontSize: number;
   getState: (path: string) => EditorState | null;
   diagnostics: Diagnostic[];
   onChange: (path: string, state: EditorState) => void;
@@ -310,6 +312,13 @@ export function CodeEditor({
       view.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    const editor = view.current;
+    if (!editor) return;
+    editor.dom.style.fontSize = `${fontSize}px`;
+    editor.requestMeasure();
+  }, [fontSize]);
 
   // Show another document, or a state the store replaced.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `revision` signals a new state.

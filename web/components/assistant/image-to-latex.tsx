@@ -128,7 +128,7 @@ export function ImageToLatex({
   return (
     <section
       aria-label="Image to LaTeX"
-      className="absolute inset-x-3 top-12 z-10 max-h-[60%] overflow-auto rounded-lg border border-border bg-background p-3 shadow-xl"
+      className="absolute inset-x-3 top-12 z-10 max-h-[60%] overflow-auto rounded-2xl bg-card p-4 shadow-popover"
     >
       <div className="mb-2 flex items-center gap-2 text-xs text-muted">
         <ScanText className="size-3.5 text-accent" />
@@ -144,7 +144,7 @@ export function ImageToLatex({
         <img
           src={run.imageUrl}
           alt="The pasted content"
-          className="max-h-24 max-w-32 shrink-0 self-start rounded border border-border bg-white object-contain"
+          className="max-h-24 max-w-32 shrink-0 self-start rounded-lg bg-white object-contain ring-1 ring-border"
         />
         <div className="min-w-0 flex-1">
           {run.error ? (

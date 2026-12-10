@@ -78,19 +78,25 @@ just start      # chạy cả hai và in ra link đăng nhập
 
 ### Kết nối mô hình
 
-1. Mở **Settings** từ danh sách project. Ở mục **Add a provider**, chọn loại provider, dán API
-   key rồi bấm **Add provider**.
+1. Mở **Settings** bằng nút bánh răng ở danh sách project. Ở mục **Add a provider**, chọn loại
+   provider, dán API key rồi bấm **Add provider**.
 2. Bấm **Test connection** để xem danh sách mô hình của provider.
 3. Ở mục **Models**, chọn một mô hình cho **Agent** (trợ lý) và, nếu muốn, một mô hình nhanh
    hơn cho **Fast** (thao tác nhanh, gợi ý khi gõ, ảnh thành LaTeX). Bấm **Save models**.
 4. Tạo một project, biên dịch bằng `Ctrl+Enter`, và mở trợ lý bằng nút hình robot.
 
+### Giao diện
+
+Ở mục **Appearance** trong Settings, chọn giao diện sáng, tối hoặc theo hệ thống. Chọn màu nhấn
+cho nút, liên kết và vùng chọn, cùng sắc nền (trung tính, theo màu nhấn, ấm hoặc lạnh) dùng được
+cho cả hai chế độ. Lựa chọn được lưu riêng trên từng trình duyệt.
+
 ### Kết nối model bên ngoài qua MCP
 
-Từ danh sách dự án, mở **MCP** và tạo token riêng cho client. Dùng URL `/api/mcp` hiển thị trên
-trang với transport **Streamable HTTP** và header `Authorization: Bearer <token>`. Nếu client chạy
-ở máy khác hoặc trên cloud, dùng địa chỉ HTTPS của Open Prism ở server mode. Token có hạn 30 ngày
-và có thể thu hồi ngay trên trang **MCP**.
+Mở **Settings**, đến mục **MCP connections** và tạo token riêng cho client. Dùng URL `/api/mcp`
+hiển thị ở đó với transport **Streamable HTTP** và header `Authorization: Bearer <token>`. Nếu
+client chạy ở máy khác hoặc trên cloud, dùng địa chỉ HTTPS của Open Prism ở server mode. Token có
+hạn 30 ngày và có thể thu hồi ngay trong mục này.
 
 Model có thể liệt kê dự án theo quyền của tài khoản, đọc tệp văn bản, chạy biên dịch LaTeX, xem
 chẩn đoán và gửi đề xuất sửa. Để duyệt đề xuất, mở trợ lý trong dự án rồi chọn hội thoại
@@ -98,7 +104,8 @@ chẩn đoán và gửi đề xuất sửa. Để duyệt đề xuất, mở tr�
 
 ### Nhập tài liệu Word
 
-Trên trang danh sách project, chọn **Import Word** và mở tệp `.docx` tối đa 25 MiB.
+Trên trang danh sách project, chọn **Import** › **Word document** và mở tệp `.docx` tối đa
+25 MiB.
 Open Prism tạo project với `main.tex` và các ảnh nhúng. Tiêu đề, danh sách, bảng và công thức
 Word được chuyển sang LaTeX. Bố cục phức tạp có thể hiển thị khác bản gốc.
 Với tệp `.doc` cũ, hãy lưu lại dưới dạng `.docx` trước khi nhập.

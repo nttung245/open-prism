@@ -3,13 +3,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams, useRouter } from "next/navigation";
 import { type SubmitEvent, useId, useState } from "react";
+import { INPUT } from "@/components/ui/field";
 import { ApiError, apiFetch, apiJson } from "@/lib/api/client";
 import type { LinkInfo } from "@/lib/api/types/LinkInfo";
 import type { UseLinkRequest } from "@/lib/api/types/UseLinkRequest";
 import { passwordProblem, SESSION_KEY, usernameProblem } from "@/lib/auth";
-
-const INPUT =
-  "rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900";
 
 /**
  * A one-time link: the first admin creates their account here, and people an admin added set
@@ -50,10 +48,10 @@ export function SetupForm() {
   if (link.isError) {
     return (
       <div className="flex flex-col gap-2">
-        <h1 className="text-2xl font-semibold tracking-tight">
+        <h1 className="text-[26px] leading-tight font-bold tracking-tight">
           This link does not work
         </h1>
-        <p role="alert" className="text-sm text-zinc-600 dark:text-zinc-400">
+        <p role="alert" className="text-sm text-muted">
           {link.error instanceof ApiError && link.error.status === 404
             ? link.error.message
             : "Cannot reach the Open Prism server. Is it running?"}
@@ -87,10 +85,10 @@ export function SetupForm() {
   return (
     <>
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">
+        <h1 className="text-[26px] leading-tight font-bold tracking-tight">
           {firstAdmin ? "Create the first admin" : "Set your password"}
         </h1>
-        <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
+        <p className="mt-2 text-sm text-muted">
           {firstAdmin ? (
             <>
               This account manages the server: it adds people and shares AI
@@ -108,7 +106,7 @@ export function SetupForm() {
       <form onSubmit={onSubmit} className="flex flex-col gap-3" noValidate>
         {firstAdmin && (
           <>
-            <label className="flex flex-col gap-1 text-sm">
+            <label className="flex flex-col gap-1.5 text-[13px] font-medium text-foreground/85">
               <span className="font-medium">User name</span>
               <input
                 name="username"
@@ -120,8 +118,8 @@ export function SetupForm() {
                 className={INPUT}
               />
             </label>
-            <div className="flex flex-col gap-1 text-sm">
-              <label className="flex flex-col gap-1">
+            <div className="flex flex-col gap-1.5 text-sm">
+              <label className="flex flex-col gap-1.5">
                 <span className="font-medium">Your name</span>
                 <input
                   name="displayName"
@@ -147,8 +145,8 @@ export function SetupForm() {
             value={link.data.username ?? ""}
           />
         )}
-        <div className="flex flex-col gap-1 text-sm">
-          <label className="flex flex-col gap-1">
+        <div className="flex flex-col gap-1.5 text-sm">
+          <label className="flex flex-col gap-1.5">
             <span className="font-medium">Password</span>
             <input
               name="password"
@@ -164,7 +162,7 @@ export function SetupForm() {
             At least 12 characters.
           </span>
         </div>
-        <label className="flex flex-col gap-1 text-sm">
+        <label className="flex flex-col gap-1.5 text-[13px] font-medium text-foreground/85">
           <span className="font-medium">Password again</span>
           <input
             name="confirmation"
@@ -176,14 +174,14 @@ export function SetupForm() {
           />
         </label>
         {error && (
-          <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+          <p role="alert" className="text-sm text-danger">
             {error}
           </p>
         )}
         <button
           type="submit"
           disabled={submit.isPending}
-          className="rounded-md bg-zinc-900 px-3 py-2 text-sm font-medium text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
+          className="h-10 rounded-full bg-accent px-4 text-sm font-semibold text-on-accent transition-[filter,opacity] hover:brightness-110 disabled:opacity-50"
         >
           {submit.isPending
             ? "Saving…"

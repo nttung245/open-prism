@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { ACCESS_TOKEN, API_URL } from "./env";
 
-test("compile the active LaTeX file and zoom its preview", async ({
+test("compile the active LaTeX file and set custom preview and editor sizes", async ({
   page,
   request,
 }) => {
@@ -73,19 +73,40 @@ Independent document.
   expect((await search.json()).rects[0]?.page).toBe(1);
 
   const fit = page.getByRole("button", { name: "Fit width" });
-  const zoomBefore = await fit.innerText();
-  await page.getByLabel("Page 1", { exact: true }).hover();
+  const zoom = page.getByRole("spinbutton", { name: "PDF zoom percentage" });
+  const pdfPage = page.getByLabel("Page 1", { exact: true });
+  const fittedZoom = await zoom.inputValue();
+  await pdfPage.hover();
   await page.mouse.wheel(0, 20);
-  await expect(fit).toHaveText(zoomBefore);
+  await expect(zoom).toHaveValue(fittedZoom);
   await page.keyboard.down("Control");
   await page.mouse.wheel(0, -60);
   await page.keyboard.up("Control");
-  await expect(fit).not.toHaveText(zoomBefore);
-  const zoomAfter = await fit.innerText();
+  await expect(zoom).not.toHaveValue(fittedZoom);
+  const zoomAfter = await zoom.inputValue();
   await page.keyboard.press("Control+Alt+Minus");
-  await expect(fit).not.toHaveText(zoomAfter);
+  await expect(zoom).not.toHaveValue(zoomAfter);
   await fit.click();
-  await expect(fit).toHaveText(zoomBefore);
+  await expect(zoom).toHaveValue(fittedZoom);
+
+  const fittedWidth = (await pdfPage.boundingBox())?.width ?? 0;
+  await zoom.fill("137.625");
+  await zoom.press("Enter");
+  await expect(zoom).toHaveValue("137.625");
+  await expect(fit).toHaveAttribute("aria-pressed", "false");
+  await expect
+    .poll(async () => (await pdfPage.boundingBox())?.width ?? 0)
+    .toBeCloseTo((fittedWidth * 137.625) / Number(fittedZoom), 1);
+  await zoom.fill("501");
+  await zoom.press("Tab");
+  await expect(zoom).toHaveValue("137.625");
+  await fit.click();
+  await expect(zoom).toHaveValue(fittedZoom);
+
+  const fontSize = page.getByRole("spinbutton", { name: "Editor font size" });
+  await fontSize.fill("17.5");
+  await fontSize.press("Tab");
+  await expect(page.locator(".cm-editor")).toHaveCSS("font-size", "17.5px");
 
   await files.getByTitle("standalone.tex", { exact: true }).click();
   await run("standalone.tex");
@@ -93,4 +114,8 @@ Independent document.
   await files.getByTitle("main.tex", { exact: true }).click();
   await run(null);
   await expect(page.getByText("1 / 2", { exact: true })).toBeVisible();
+
+  await page.reload();
+  await expect(fontSize).toHaveValue("17.5");
+  await expect(page.locator(".cm-editor")).toHaveCSS("font-size", "17.5px");
 });

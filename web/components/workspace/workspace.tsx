@@ -3,17 +3,22 @@
 import type { EditorView } from "@codemirror/view";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  ArrowLeft,
   Bot,
+  ChevronDown,
   CircleCheck,
   CircleX,
+  Download,
+  Ellipsis,
   History,
   LoaderCircle,
   Play,
   Settings,
+  Type,
+  Users,
   X,
 } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   type SetStateAction,
   useCallback,
@@ -39,9 +44,23 @@ import {
 } from "@/components/assistant/inline-actions";
 import { SuggestionsToggle } from "@/components/editor/suggestions-toggle";
 import { HistoryPanel } from "@/components/history/history-panel";
-import { MembersButton } from "@/components/projects/members-dialog";
+import {
+  ProjectMembersDialog,
+  useServerMode,
+} from "@/components/projects/members-dialog";
+import { askText, confirmAction } from "@/components/ui/alert";
+import { BackButton } from "@/components/ui/back-button";
 import { Button, IconButton } from "@/components/ui/button";
-import { DownloadMenu } from "@/components/ui/download-menu";
+import {
+  Menu,
+  MenuCheckbox,
+  MenuIconTrigger,
+  MenuItem,
+  MenuLabel,
+  MenuRadio,
+  MenuSeparator,
+} from "@/components/ui/menu";
+import { NumberField } from "@/components/ui/number-field";
 import { addImages, type DraftImage, MAX_IMAGES } from "@/lib/ai/images";
 import { prepareImage } from "@/lib/ai/prepare-image";
 import {
@@ -99,6 +118,10 @@ const ENGINES: Array<{ value: ProjectEngine; label: string }> = [
 
 const AUTO_COMPILE_KEY = "openprism:auto-compile";
 const AUTO_COMPILE_DELAY_MS = 1500;
+const FONT_SIZE_KEY = "openprism:editor-font-size";
+const DEFAULT_FONT_SIZE = 14;
+const MIN_FONT_SIZE = 8;
+const MAX_FONT_SIZE = 72;
 
 /** Ctrl+F, or Cmd+F on Apple systems, where Ctrl+F moves the cursor in text fields. */
 function isFindShortcut(event: KeyboardEvent): boolean {
@@ -117,6 +140,16 @@ function readAutoCompile(): boolean {
   } catch {
     return true;
   }
+}
+
+function readFontSize(): number {
+  try {
+    const size = Number(window.localStorage.getItem(FONT_SIZE_KEY));
+    if (size >= MIN_FONT_SIZE && size <= MAX_FONT_SIZE) return size;
+  } catch {
+    // A blocked storage preference falls back to the default.
+  }
+  return DEFAULT_FONT_SIZE;
 }
 
 export default function Workspace({
@@ -183,8 +216,21 @@ export default function Workspace({
       selection: selection?.text ? selection.text : undefined,
     };
   };
+  const router = useRouter();
+  const server = useServerMode();
+  const [membersOpen, setMembersOpen] = useState(false);
   const [autoCompile, setAutoCompile] = useState(true);
   useEffect(() => setAutoCompile(readAutoCompile()), []);
+  const [fontSize, setFontSize] = useState(DEFAULT_FONT_SIZE);
+  useEffect(() => setFontSize(readFontSize()), []);
+  const changeFontSize = (size: number) => {
+    setFontSize(size);
+    try {
+      window.localStorage.setItem(FONT_SIZE_KEY, String(size));
+    } catch {
+      // The current editor still uses the chosen size.
+    }
+  };
 
   // --- documents ---------------------------------------------------------------------
   const actions = useRef<EditorActions>({
@@ -777,21 +823,30 @@ export default function Workspace({
     await queryClient.invalidateQueries({ queryKey: ["tree", id] });
   };
 
-  const askName = (message: string, initial: string): string | null => {
-    const value = window.prompt(message, initial);
+  const askName = async (
+    title: string,
+    label: string,
+    initial: string,
+  ): Promise<string | null> => {
+    const value = await askText({
+      title,
+      label,
+      initial,
+      confirmLabel: "Create",
+    });
     if (value === null) return null;
     const problem = validateName(value);
     if (problem) {
       setNotice(problem);
       return null;
     }
-    return value.trim();
+    return value;
   };
 
   const treeActions: TreeActions = {
     open: (path) => void store.open(path),
     createFile: async (dir) => {
-      const name = askName("New file name", "untitled.tex");
+      const name = await askName("New file", "File name", "untitled.tex");
       if (!name) return;
       const path = joinPath(dir, name);
       try {
@@ -802,7 +857,7 @@ export default function Workspace({
       }
     },
     createFolder: async (dir) => {
-      const name = askName("New folder name", "figures");
+      const name = await askName("New folder", "Folder name", "figures");
       if (!name) return;
       try {
         await fileOp({ op: "mkdir", path: joinPath(dir, name) });
@@ -825,9 +880,15 @@ export default function Workspace({
       }
     },
     rename: async (from) => {
-      const to = window.prompt("Rename or move to (path in the project)", from);
-      if (!to || to.trim() === from) return;
-      const target = to.trim().replace(/^\/+/, "");
+      const to = await askText({
+        title: "Rename or move",
+        message: "Type a new name, or a path in the project to move it.",
+        label: "Path in the project",
+        initial: from,
+        confirmLabel: "Rename",
+      });
+      if (!to || to === from) return;
+      const target = to.replace(/^\/+/, "");
       try {
         await store.save(from);
         await fileOp({ op: "rename", from, to: target });
@@ -842,11 +903,13 @@ export default function Workspace({
       }
     },
     remove: async (path, kind) => {
-      const what =
-        kind === "dir"
-          ? `the folder "${path}" and everything in it`
-          : `"${path}"`;
-      if (!window.confirm(`Delete ${what}?`)) return;
+      const ok = await confirmAction({
+        title: kind === "dir" ? "Delete this folder?" : "Delete this file?",
+        message: kind === "dir" ? `${path} and everything in it` : path,
+        confirmLabel: "Delete",
+        destructive: true,
+      });
+      if (!ok) return;
       try {
         await fileOp({ op: "delete", path });
         store.removed(path);
@@ -892,108 +955,139 @@ export default function Workspace({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex h-11 shrink-0 items-center gap-2 border-b border-border px-2">
-        <Link
-          href="/"
-          aria-label="All projects"
-          title="All projects"
-          className="inline-flex size-7 items-center justify-center rounded-md text-muted hover:bg-zinc-200/60 hover:text-foreground dark:hover:bg-zinc-800/60"
-        >
-          <ArrowLeft className="size-4" />
-        </Link>
-        <h1 className="min-w-0 truncate text-sm font-semibold">
-          {project.name}
-        </h1>
-        <span className="hidden truncate text-xs text-muted sm:inline">
-          main: {project.mainFile}
-        </span>
+      <header className="glass relative z-20 flex h-12 shrink-0 items-center gap-1.5 border-b border-border px-2">
+        <BackButton />
+        <div className="flex min-w-0 flex-col leading-tight">
+          <h1 className="truncate text-sm font-semibold">{project.name}</h1>
+          <span className="hidden truncate text-[11px] text-muted sm:inline">
+            main: {project.mainFile}
+          </span>
+        </div>
         <span className="flex-1" />
-        <label className="hidden items-center gap-1.5 text-xs text-muted md:flex">
-          Engine
-          <select
-            value={project.engine}
-            onChange={(event) =>
-              void updateProject({
-                engine: event.target.value as ProjectEngine,
-              })
-            }
-            className="rounded-md border border-border bg-background px-1.5 py-1 text-xs text-foreground"
-          >
-            {ENGINES.map((engine) => (
-              <option key={engine.value} value={engine.value}>
-                {engine.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label
-          className="flex items-center gap-1.5 text-xs text-muted"
-          title="Compile after every save"
-        >
-          <input
-            type="checkbox"
-            checked={autoCompile}
-            onChange={(event) => {
-              setAutoCompile(event.target.checked);
-              try {
-                window.localStorage.setItem(
-                  AUTO_COMPILE_KEY,
-                  event.target.checked ? "on" : "off",
-                );
-              } catch {
-                // Storage may be unavailable; the setting then lasts for this page only.
-              }
-            }}
-            className="accent-accent"
-          />
-          Auto
-        </label>
         <CompileStatus running={running} result={result} counts={counts} />
-        <Button
-          variant="primary"
-          onClick={compileActive}
-          title={`Compile ${basename(compileTarget ?? project.mainFile)} (Ctrl+Enter)`}
-        >
-          {running ? (
-            <LoaderCircle className="size-4 animate-spin" />
-          ) : (
-            <Play className="size-4" />
-          )}
-          Compile
-        </Button>
+        <div className="flex items-center">
+          <Button
+            variant="primary"
+            onClick={compileActive}
+            title={`Compile ${basename(compileTarget ?? project.mainFile)} (Ctrl+Enter)`}
+            className="rounded-r-none pr-3"
+          >
+            {running ? (
+              <LoaderCircle className="size-4 animate-spin" />
+            ) : (
+              <Play className="size-3.5 fill-current" />
+            )}
+            Compile
+          </Button>
+          <Menu
+            label="Compile options"
+            width="w-64"
+            trigger={(props) => (
+              <Button
+                {...props}
+                variant="primary"
+                aria-label="Compile options"
+                title="Compile options"
+                className="rounded-l-none border-l border-on-accent/25 px-2"
+              >
+                <ChevronDown className="size-3.5" />
+              </Button>
+            )}
+          >
+            <MenuCheckbox
+              checked={autoCompile}
+              description="Compile after every save"
+              onChange={(checked) => {
+                setAutoCompile(checked);
+                try {
+                  window.localStorage.setItem(
+                    AUTO_COMPILE_KEY,
+                    checked ? "on" : "off",
+                  );
+                } catch {
+                  // Storage may be unavailable; the setting then lasts for this page only.
+                }
+              }}
+            >
+              Compile on save
+            </MenuCheckbox>
+            <MenuSeparator />
+            <MenuLabel>Engine</MenuLabel>
+            {ENGINES.map((engine) => (
+              <MenuRadio
+                key={engine.value}
+                checked={project.engine === engine.value}
+                onSelect={() => void updateProject({ engine: engine.value })}
+              >
+                {engine.label}
+              </MenuRadio>
+            ))}
+          </Menu>
+        </div>
+        <span aria-hidden="true" className="mx-1 h-5 w-px bg-border" />
         <IconButton
           label={assistantOpen ? "Hide the assistant" : "Show the assistant"}
+          aria-pressed={assistantOpen}
           onClick={() => toggleAssistant(!assistantOpen)}
-          className={assistantOpen ? "text-accent" : ""}
         >
-          <Bot className="size-4" />
+          <Bot className="size-[18px]" />
         </IconButton>
         <IconButton
           label={
             sidebar === "history" ? "Hide the history" : "Show the history"
           }
+          aria-pressed={sidebar === "history"}
           onClick={() => showSidebar(sidebar === "history" ? null : "history")}
-          className={sidebar === "history" ? "text-accent" : ""}
         >
-          <History className="size-4" />
+          <History className="size-[18px]" />
         </IconButton>
-        <Link
-          href="/settings"
-          aria-label="Settings"
-          title="Settings"
-          className="inline-flex size-7 items-center justify-center rounded-md text-muted hover:bg-zinc-200/60 hover:text-foreground dark:hover:bg-zinc-800/60"
+        <Menu
+          label="More"
+          trigger={(props) => (
+            <MenuIconTrigger {...props} label="More">
+              <Ellipsis className="size-[18px]" />
+            </MenuIconTrigger>
+          )}
         >
-          <Settings className="size-4" />
-        </Link>
-        <DownloadMenu projectId={id} />
-        <MembersButton projectId={id} projectName={project.name} />
+          <MenuLabel>Download project</MenuLabel>
+          <MenuItem
+            icon={<Download />}
+            href={`/api/projects/${id}/export?format=zip`}
+          >
+            ZIP
+          </MenuItem>
+          <MenuItem
+            icon={<Download />}
+            href={`/api/projects/${id}/export?format=7z`}
+          >
+            7z
+          </MenuItem>
+          <MenuSeparator />
+          {server && (
+            <MenuItem icon={<Users />} onSelect={() => setMembersOpen(true)}>
+              Members…
+            </MenuItem>
+          )}
+          <MenuItem
+            icon={<Settings />}
+            onSelect={() => router.push("/settings")}
+          >
+            Settings
+          </MenuItem>
+        </Menu>
         <UserMenu compact />
+        <ProjectMembersDialog
+          projectId={id}
+          projectName={project.name}
+          open={membersOpen}
+          onClose={() => setMembersOpen(false)}
+        />
       </header>
 
       {lostAccess && (
         <div
           role="alert"
-          className="flex items-center gap-3 border-b border-danger/40 bg-red-50 px-3 py-2 text-sm text-danger dark:bg-red-950/40"
+          className="flex items-center gap-3 border-b border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger"
         >
           <span className="flex-1">
             You are no longer a member of this project: it was removed from your
@@ -1006,7 +1100,7 @@ export default function Workspace({
       )}
 
       {notice && (
-        <output className="flex items-center gap-2 border-b border-border bg-accent-soft/60 px-3 py-1.5 text-xs">
+        <output className="flex items-center gap-2 border-b border-border bg-accent-soft px-3 py-1.5 text-xs">
           <span className="flex-1">{notice}</span>
           <IconButton
             label="Dismiss"
@@ -1045,19 +1139,30 @@ export default function Workspace({
           <Group orientation="vertical" className="h-full">
             <Panel minSize="20">
               <div className="relative flex h-full min-h-0 flex-col">
-                <Tabs
-                  docs={snapshot.docs}
-                  active={snapshot.active}
-                  onSelect={(path) => store.activate(path)}
-                  onClose={(path) => void store.close(path)}
-                />
-                <div className="absolute top-1 right-14 z-10">
-                  <SuggestionsToggle
-                    on={suggestionsOn}
-                    loading={suggestLoading}
-                    error={suggestError}
-                    onToggle={toggleSuggestions}
+                <div className="flex h-9 shrink-0 items-center border-b border-border bg-panel pr-14">
+                  <Tabs
+                    docs={snapshot.docs}
+                    active={snapshot.active}
+                    onSelect={(path) => store.activate(path)}
+                    onClose={(path) => void store.close(path)}
                   />
+                  <div className="flex shrink-0 items-center gap-1 px-1">
+                    <Type aria-hidden="true" className="size-3.5 text-muted" />
+                    <NumberField
+                      label="Editor font size"
+                      value={fontSize}
+                      min={MIN_FONT_SIZE}
+                      max={MAX_FONT_SIZE}
+                      unit="px"
+                      onCommit={changeFontSize}
+                    />
+                    <SuggestionsToggle
+                      on={suggestionsOn}
+                      loading={suggestLoading}
+                      error={suggestError}
+                      onToggle={toggleSuggestions}
+                    />
+                  </div>
                 </div>
                 <InlineActions
                   projectId={id}
@@ -1118,6 +1223,7 @@ export default function Workspace({
                         handle={editor}
                         path={activeDoc.path}
                         revision={activeDoc.revision}
+                        fontSize={fontSize}
                         getState={getState}
                         diagnostics={activeDiagnostics}
                         onChange={onChange}
@@ -1267,7 +1373,7 @@ function CompileStatus({
           className="flex items-center gap-1 text-xs text-muted"
           title={`${counts.warning} warnings`}
         >
-          <CircleCheck className="size-3.5 text-accent" />
+          <CircleCheck className="size-3.5 text-success" />
           {seconds} s{counts.warning > 0 && ` · ${counts.warning} warnings`}
         </span>
       );
@@ -1315,17 +1421,17 @@ function Tabs({
   return (
     <div
       role="tablist"
-      className="flex h-9 shrink-0 items-end gap-px overflow-x-auto border-b border-border bg-panel pr-24 pl-1"
+      className="flex h-full min-w-0 flex-1 items-center gap-1 overflow-x-auto px-1.5"
     >
       {docs.map((doc) => {
         const selected = doc.path === active;
         return (
           <div
             key={doc.path}
-            className={`group flex h-8 max-w-56 items-center gap-1 rounded-t-md border border-b-0 px-2 text-xs ${
+            className={`group flex h-7 max-w-56 shrink-0 items-center gap-1 rounded-lg pr-1 pl-2.5 text-xs transition-colors ${
               selected
-                ? "border-border bg-background text-foreground"
-                : "border-transparent text-muted hover:text-foreground"
+                ? "bg-background font-medium text-foreground shadow-card"
+                : "text-muted hover:bg-fill hover:text-foreground"
             }`}
           >
             <button
@@ -1360,7 +1466,7 @@ function Tabs({
               type="button"
               aria-label={`Close ${basename(doc.path)}`}
               onClick={() => onClose(doc.path)}
-              className="rounded p-0.5 opacity-0 hover:bg-zinc-200/60 group-hover:opacity-100 dark:hover:bg-zinc-800/60"
+              className="rounded-md p-0.5 opacity-0 transition-opacity group-hover:opacity-100 hover:bg-fill-strong focus-visible:opacity-100"
             >
               <X className="size-3" />
             </button>
@@ -1387,7 +1493,7 @@ function ConflictBanner({
   return (
     <div
       role="alert"
-      className="flex flex-wrap items-center gap-2 border-b border-border bg-amber-50 px-3 py-1.5 text-xs dark:bg-amber-950/40"
+      className="flex flex-wrap items-center gap-2 border-b border-warning/30 bg-warning/10 px-3 py-1.5 text-xs"
     >
       <span className="flex-1">{message}</span>
       <Button onClick={onTakeTheirs} className="py-1 text-xs">

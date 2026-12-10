@@ -124,11 +124,14 @@ test("two people share a project, and only that one", async ({ browser }) => {
   let projectId = "";
   let projectName = "";
   await test.step("Lan makes two projects and adds Minh to one", async () => {
-    await lan.goto("/");
+    await lan.getByRole("button", { name: "Back" }).click();
+    await expect(
+      lan.getByRole("heading", { name: "Open Prism" }),
+    ).toBeVisible();
     await lan.getByLabel("New project name").fill("Private notes");
     await lan.getByRole("button", { name: "Create" }).click();
     await lan.waitForURL(/\/project\/[^/]+$/);
-    await lan.getByRole("link", { name: "All projects" }).click();
+    await lan.getByRole("button", { name: "Back" }).click();
 
     await lan
       .locator('input[type="file"][accept*="zip"]')
@@ -139,7 +142,8 @@ test("two people share a project, and only that one", async ({ browser }) => {
       await lan.getByRole("heading", { level: 1 }).innerText()
     ).trim();
 
-    await lan.getByRole("button", { name: "Members" }).click();
+    await lan.getByRole("button", { name: "More", exact: true }).click();
+    await lan.getByRole("menuitem", { name: "Members…" }).click();
     const dialog = lan.getByRole("dialog", { name: /Members of/ });
     await dialog.getByLabel("Add someone by user name").fill("minh");
     await dialog.getByRole("button", { name: "Add", exact: true }).click();

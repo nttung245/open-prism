@@ -9,12 +9,10 @@ import {
   useRef,
   useState,
 } from "react";
+import { INPUT } from "@/components/ui/field";
 import type { ErrorBody } from "@/lib/api/types/ErrorBody";
 import type { LoginRequest } from "@/lib/api/types/LoginRequest";
 import { fetchSession, SESSION_KEY, safeNext } from "@/lib/auth";
-
-const INPUT =
-  "rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900";
 
 /**
  * Single-user mode signs in with the access token (or a `/login?token=…` link); server mode
@@ -71,7 +69,7 @@ export function LoginForm() {
   }
   if (session.isError) {
     return (
-      <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+      <p role="alert" className="text-sm text-danger">
         Cannot reach the Open Prism server. Is it running?
       </p>
     );
@@ -86,7 +84,7 @@ export function LoginForm() {
     <>
       {form}
       {error && (
-        <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+        <p role="alert" className="text-sm text-danger">
           {error}
         </p>
       )}
@@ -102,12 +100,10 @@ type FormProps = {
 function Title({ children }: { children: React.ReactNode }) {
   return (
     <div>
-      <h1 className="text-2xl font-semibold tracking-tight">
+      <h1 className="text-[26px] leading-tight font-bold tracking-tight">
         Sign in to Open Prism
       </h1>
-      <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
-        {children}
-      </p>
+      <p className="mt-2 text-sm text-muted">{children}</p>
     </div>
   );
 }
@@ -117,7 +113,7 @@ function Submit({ pending }: { pending: boolean }) {
     <button
       type="submit"
       disabled={pending}
-      className="rounded-md bg-zinc-900 px-3 py-2 text-sm font-medium text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
+      className="h-10 rounded-full bg-accent px-4 text-sm font-semibold text-on-accent transition-[filter,opacity] hover:brightness-110 disabled:opacity-50"
     >
       {pending ? "Signing in…" : "Sign in"}
     </button>
@@ -147,7 +143,7 @@ function TokenForm({ onSignIn, pending }: FormProps) {
     <>
       <Title>
         Paste the access token printed by{" "}
-        <code className="rounded bg-zinc-100 px-1 py-0.5 font-mono text-xs dark:bg-zinc-800">
+        <code className="rounded-md bg-fill px-1 py-0.5 font-mono text-xs">
           open-prism-api print-token
         </code>
         .
@@ -187,7 +183,7 @@ function PasswordForm({ onSignIn, pending }: FormProps) {
         admin for a new link.
       </Title>
       <form onSubmit={onSubmit} className="flex flex-col gap-3">
-        <label className="flex flex-col gap-1 text-sm">
+        <label className="flex flex-col gap-1.5 text-[13px] font-medium text-foreground/85">
           <span className="font-medium">User name</span>
           <input
             name="username"
@@ -200,7 +196,7 @@ function PasswordForm({ onSignIn, pending }: FormProps) {
             className={INPUT}
           />
         </label>
-        <label className="flex flex-col gap-1 text-sm">
+        <label className="flex flex-col gap-1.5 text-[13px] font-medium text-foreground/85">
           <span className="font-medium">Password</span>
           <input
             name="password"

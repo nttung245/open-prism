@@ -1,15 +1,77 @@
 @import "tailwindcss";
 
+/* `dark:` follows the theme chosen in Settings (`data-theme` on <html>), not only the system. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* ---------- Accent colours: iOS system colours, a light-mode and a dark-mode value ---------- */
 :root {
-  --background: #ffffff;
-  --foreground: #18181b;
-  --muted: #71717a;
-  --panel: #fafafa;
-  --border: #e4e4e7;
-  --accent: #0f766e;
-  --accent-soft: #ccfbf1;
-  --danger: #b91c1c;
-  --warning: #b45309;
+  --accent-light: #007aff;
+  --accent-dark: #0a84ff;
+  --on-accent-light: #ffffff;
+  --on-accent-dark: #ffffff;
+}
+[data-accent="purple"] {
+  --accent-light: #8944c8;
+  --accent-dark: #bf5af2;
+}
+[data-accent="pink"] {
+  --accent-light: #d6245a;
+  --accent-dark: #ff375f;
+}
+[data-accent="orange"] {
+  --accent-light: #d76100;
+  --accent-dark: #ff9f0a;
+  --on-accent-dark: #1d1d1f;
+}
+[data-accent="yellow"] {
+  --accent-light: #a87900;
+  --accent-dark: #ffd60a;
+  --on-accent-dark: #1d1d1f;
+}
+[data-accent="green"] {
+  --accent-light: #1f8f43;
+  --accent-dark: #30d158;
+  --on-accent-dark: #0b2a14;
+}
+[data-accent="teal"] {
+  --accent-light: #0f7f86;
+  --accent-dark: #40c8e0;
+  --on-accent-dark: #052a31;
+}
+[data-accent="graphite"] {
+  --accent-light: #48484a;
+  --accent-dark: #d1d1d6;
+  --on-accent-dark: #1d1d1f;
+}
+
+/* ---------- Light (the default) ---------- */
+:root {
+  color-scheme: light;
+  /* Behind grouped content (iOS "grouped background"). */
+  --canvas-base: #f2f2f7;
+  /* The editor and other main content. */
+  --background-base: #ffffff;
+  /* Side bars and tool bars. */
+  --panel-base: #f6f6f8;
+  /* Cards, lists, menus and dialogs. */
+  --card-base: #ffffff;
+
+  --foreground: #1d1d1f;
+  --muted: #6e6e73;
+  --border: rgb(60 60 67 / 0.14);
+  --fill: rgb(120 120 128 / 0.12);
+  --fill-strong: rgb(120 120 128 / 0.2);
+  --danger: #d92d20;
+  --warning: #b25000;
+  --success: #248a3d;
+  --accent: var(--accent-light);
+  --on-accent: var(--on-accent-light);
+  --shadow-color: rgb(0 0 0 / 0.08);
+
+  /* Background tint: how much of `--tint` goes into the canvas and into surfaces. */
+  --tint: var(--accent);
+  --tint-canvas: 0%;
+  --tint-surface: 0%;
 
   /* Editor syntax colours */
   --cm-command: #1d4ed8;
@@ -18,52 +80,208 @@
   --cm-comment: #8a8a93;
   --cm-bracket: #52525b;
   --cm-string: #b45309;
-  --cm-selection: #bfdbfe;
-  /* Translucent: the selection is drawn under the lines, and an opaque line would hide it.
-     Over the background it looks like #f4f4f5 (#17171a when dark). */
+  --cm-selection: color-mix(in oklab, var(--accent) 22%, transparent);
+  /* Translucent: the selection is drawn under the lines, and an opaque line would hide it. */
   --cm-active-line: rgb(24 24 27 / 0.045);
   --cm-gutter: #a1a1aa;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0b0b0d;
-    --foreground: #ececef;
-    --muted: #a1a1aa;
-    --panel: #131316;
-    --border: #27272a;
-    --accent: #2dd4bf;
-    --accent-soft: #134e4a;
-    --danger: #f87171;
-    --warning: #fbbf24;
+/* ---------- Dark ---------- */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas-base: #0b0b0d;
+  --background-base: #161618;
+  --panel-base: #1b1b1e;
+  --card-base: #1c1c1e;
 
-    --cm-command: #93c5fd;
-    --cm-environment: #c4b5fd;
-    --cm-math: #5eead4;
-    --cm-comment: #71717a;
-    --cm-bracket: #a1a1aa;
-    --cm-string: #fcd34d;
-    --cm-selection: #1e3a5f;
-    --cm-active-line: rgb(236 236 239 / 0.055);
-    --cm-gutter: #52525b;
-  }
+  --foreground: #f5f5f7;
+  --muted: #98989f;
+  --border: rgb(84 84 88 / 0.5);
+  --fill: rgb(120 120 128 / 0.24);
+  --fill-strong: rgb(120 120 128 / 0.34);
+  --danger: #ff453a;
+  --warning: #ffb340;
+  --success: #30d158;
+  --accent: var(--accent-dark);
+  --on-accent: var(--on-accent-dark);
+  --shadow-color: rgb(0 0 0 / 0.45);
+
+  --cm-command: #93c5fd;
+  --cm-environment: #c4b5fd;
+  --cm-math: #5eead4;
+  --cm-comment: #71717a;
+  --cm-bracket: #a1a1aa;
+  --cm-string: #fcd34d;
+  --cm-selection: color-mix(in oklab, var(--accent) 30%, transparent);
+  --cm-active-line: rgb(236 236 239 / 0.055);
+  --cm-gutter: #5a5a62;
+}
+
+/* Accent swatches carry their own data-accent, so the accent is worked out where it is set. */
+[data-accent] {
+  --accent: var(--accent-light);
+  --on-accent: var(--on-accent-light);
+}
+[data-theme="dark"][data-accent],
+[data-theme="dark"] [data-accent] {
+  --accent: var(--accent-dark);
+  --on-accent: var(--on-accent-dark);
+}
+
+/* ---------- Background tint ("vibe"), in light and dark ---------- */
+[data-background="accent"] {
+  --tint-canvas: 10%;
+  --tint-surface: 3%;
+}
+[data-background="warm"] {
+  --tint: #d4a868;
+  --tint-canvas: 24%;
+  --tint-surface: 7%;
+}
+[data-background="cool"] {
+  --tint: #7a9cd6;
+  --tint-canvas: 16%;
+  --tint-surface: 5%;
+}
+[data-theme="dark"][data-background="accent"],
+[data-theme="dark"] [data-background="accent"] {
+  --tint-canvas: 16%;
+  --tint-surface: 9%;
+}
+[data-theme="dark"][data-background="warm"],
+[data-theme="dark"] [data-background="warm"] {
+  --tint: #b98a4c;
+  --tint-canvas: 17%;
+  --tint-surface: 10%;
+}
+[data-theme="dark"][data-background="cool"],
+[data-theme="dark"] [data-background="cool"] {
+  --tint: #5d84c4;
+  --tint-canvas: 18%;
+  --tint-surface: 10%;
+}
+
+/* A background swatch shows its tint stronger than the page wears it, so the choices read
+   apart, in dark mode too. */
+[data-background] {
+  --tint-preview: 45%;
+}
+[data-background="neutral"] {
+  --tint-preview: 0%;
+}
+
+/* Worked out again wherever an accent or background is set (the page, and the swatches). */
+:root,
+[data-accent],
+[data-background] {
+  --canvas: color-mix(
+    in oklab,
+    var(--tint) var(--tint-canvas),
+    var(--canvas-base)
+  );
+  --background: color-mix(
+    in oklab,
+    var(--tint) var(--tint-surface),
+    var(--background-base)
+  );
+  --panel: color-mix(
+    in oklab,
+    var(--tint) var(--tint-canvas),
+    var(--panel-base)
+  );
+  --card: color-mix(
+    in oklab,
+    var(--tint) var(--tint-surface),
+    var(--card-base)
+  );
+  --accent-soft: color-mix(in oklab, var(--accent) 14%, var(--card));
 }
 
 @theme inline {
+  --color-canvas: var(--canvas);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-muted: var(--muted);
   --color-panel: var(--panel);
+  --color-card: var(--card);
   --color-border: var(--border);
+  --color-fill: var(--fill);
+  --color-fill-strong: var(--fill-strong);
   --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
   --color-accent-soft: var(--accent-soft);
   --color-danger: var(--danger);
   --color-warning: var(--warning);
+  --color-success: var(--success);
+  /* SF Pro on Apple devices, Inter (bundled) elsewhere. */
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter Variable", "Inter",
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
+/* Translucent tool bars, as in iOS. */
+@utility glass {
+  background-color: color-mix(in oklab, var(--panel) 80%, transparent);
+  backdrop-filter: saturate(180%) blur(20px);
+}
+
+@utility swatch-background {
+  background-color: color-mix(
+    in oklab,
+    var(--tint) var(--tint-preview),
+    var(--canvas-base)
+  );
+}
+
+@utility shadow-card {
+  box-shadow:
+    0 0 0 0.5px var(--border),
+    0 1px 2px var(--shadow-color);
+}
+
+@utility shadow-popover {
+  box-shadow:
+    0 0 0 0.5px var(--border),
+    0 12px 32px -4px var(--shadow-color),
+    0 4px 10px -2px var(--shadow-color);
+}
+
+@layer base {
+  body {
+    background: var(--canvas);
+    color: var(--foreground);
+    letter-spacing: -0.006em;
+  }
+
+  ::selection {
+    background: color-mix(in oklab, var(--accent) 26%, transparent);
+  }
+
+  :focus-visible {
+    outline-color: var(--accent);
+  }
+
+  input[type="checkbox"],
+  input[type="radio"],
+  input[type="range"],
+  progress {
+    accent-color: var(--accent);
+  }
+
+  /* Pop-up buttons: one chevron pair, the same in every theme. */
+  select {
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238e8e93' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5'/%3E%3Cpath d='m7 9 5-5 5 5'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.6rem center;
+    background-size: 0.85rem;
+    padding-right: 2rem;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--fill-strong) transparent;
+  }
 }
 
 /* SyncTeX highlight on the PDF */
@@ -96,10 +314,29 @@ body {
   animation: job-progress-slide 1.4s ease-in-out infinite;
 }
 
+/* Menus and popovers open with a short fade and scale, as on iOS. */
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(-2px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.animate-pop-in {
+  animation: pop-in 0.14s ease-out;
+  transform-origin: top right;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .job-progress-indeterminate {
     animation: none;
     width: 100%;
     opacity: 0.4;
+  }
+  .animate-pop-in {
+    animation: none;
   }
 }

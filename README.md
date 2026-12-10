@@ -79,20 +79,26 @@ just start      # runs both and prints a sign-in link
 
 ### Connect a model
 
-1. Open **Settings** from the project list. Under **Add a provider**, pick the type, paste
-   your API key and click **Add provider**.
+1. Open **Settings** with the gear on the project list. Under **Add a provider**, pick the type,
+   paste your API key and click **Add provider**.
 2. Click **Test connection**: it lists the provider's models.
 3. Under **Models**, choose a model for **Agent** (the assistant) and, if you like, a quicker
    one for **Fast** (quick actions, suggestions, Image to LaTeX). Click **Save models**.
 4. Create a project, compile it with `Ctrl+Enter`, and open the assistant with the robot
    button.
 
+### Appearance
+
+Under **Appearance** in Settings, choose a light or dark theme, or follow the system. Pick an
+accent color for buttons, links and selections, and a background tint (neutral, accent, warm or
+cool) that works in both themes. The choice is saved in each browser.
+
 ### Connect an external MCP client
 
-1. From the project list, open **MCP** and create a token for the client. Copy it when it appears.
-   Tokens expire after 30 days and can be revoked from the same page. Changing or resetting an
-   account password also revokes its MCP tokens.
-2. Set the client's transport to **Streamable HTTP**. Use the URL shown on the MCP page and send
+1. Open **Settings** and, under **MCP connections**, create a token for the client. Copy it when
+   it appears. Tokens expire after 30 days and can be revoked from the same section. Changing or
+   resetting an account password also revokes its MCP tokens.
+2. Set the client's transport to **Streamable HTTP**. Use the server URL shown there and send
    the token as `Authorization: Bearer <token>`. For a client running on another machine or in the
    cloud, use the reachable HTTPS address of your server-mode instance, such as
    `https://prism.example.org/api/mcp`.
@@ -116,7 +122,8 @@ in a single-user installation. MCP tools are `list_projects`, `list_files`, `rea
 
 ### Import Word documents
 
-On the projects page, choose **Import Word** and select a `.docx` file up to 25 MiB. Open Prism
+On the projects page, choose **Import** › **Word document** and select a `.docx` file up to
+25 MiB. Open Prism
 creates a project with `main.tex` and the embedded images. Headings, lists, tables, and Word equations
 are converted to LaTeX. Complex layouts can look different after conversion. Save legacy `.doc` files
 as `.docx` in Word first.

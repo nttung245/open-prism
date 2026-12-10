@@ -2,25 +2,39 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  FilePlus2,
+  ChevronDown,
+  Download,
+  Ellipsis,
+  FileArchive,
   FileText,
-  FileUp,
+  FileType2,
   LoaderCircle,
   Pencil,
+  Plus,
   Trash2,
+  Users,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type SubmitEvent, useRef, useState } from "react";
-import { Button, IconButton } from "@/components/ui/button";
-import { DownloadMenu } from "@/components/ui/download-menu";
+import { askText, confirmAction } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { INPUT } from "@/components/ui/field";
+import { Group, RowIcon } from "@/components/ui/group";
+import {
+  Menu,
+  MenuIconTrigger,
+  MenuItem,
+  MenuLabel,
+  MenuSeparator,
+} from "@/components/ui/menu";
 import { apiFetch, apiJson, errorMessage } from "@/lib/api/client";
 import type { ImportResponse } from "@/lib/api/types/ImportResponse";
 import type { JobView } from "@/lib/api/types/JobView";
 import type { Project } from "@/lib/api/types/Project";
 import { ImportPdfDialog } from "./import-pdf-dialog";
 import { JobList, showJob } from "./job-list";
-import { MembersButton } from "./members-dialog";
+import { ProjectMembersDialog, useServerMode } from "./members-dialog";
 
 const PROJECTS_KEY = ["projects"] as const;
 
@@ -41,6 +55,8 @@ export function ProjectList({
   const [name, setName] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const [importingPdf, setImportingPdf] = useState(false);
+  const [membersOf, setMembersOf] = useState<Project | null>(null);
+  const server = useServerMode();
   const zipInput = useRef<HTMLInputElement>(null);
   const wordInput = useRef<HTMLInputElement>(null);
 
@@ -115,56 +131,72 @@ export function ProjectList({
   const importing = importFile.isPending ? importFile.variables.format : null;
 
   return (
-    <section className="flex flex-col gap-4">
-      <form onSubmit={onCreate} className="flex flex-wrap gap-2">
+    <section className="flex flex-col gap-6">
+      <form
+        onSubmit={onCreate}
+        className="flex flex-wrap items-center gap-2 rounded-2xl bg-card p-2 shadow-card"
+      >
         <input
           value={name}
           onChange={(event) => setName(event.target.value)}
           placeholder="New project name"
           aria-label="New project name"
           maxLength={200}
-          className="min-w-0 flex-1 rounded-md border border-border bg-background px-3 py-1.5 text-sm outline-none focus:border-accent"
+          className={`${INPUT} flex-1 basis-full bg-transparent hover:bg-fill/60 sm:basis-56`}
         />
-        <Button type="submit" variant="primary" disabled={busy || !name.trim()}>
+        <Button
+          type="submit"
+          variant="primary"
+          disabled={busy || !name.trim()}
+          className="flex-1 sm:flex-none"
+        >
           {create.isPending ? (
             <LoaderCircle className="size-4 animate-spin" />
           ) : (
-            <FilePlus2 className="size-4" />
+            <Plus className="size-4" />
           )}
           Create
         </Button>
-        <Button
-          disabled={busy}
-          onClick={() => zipInput.current?.click()}
-          title="Import a ZIP exported from Prism, Overleaf or arXiv"
-        >
-          {importing === "zip" ? (
-            <LoaderCircle className="size-4 animate-spin" />
-          ) : (
-            <FileUp className="size-4" />
+        <Menu
+          label="Import"
+          width="w-72"
+          trigger={(props) => (
+            <Button {...props} disabled={busy} className="flex-1 sm:flex-none">
+              {importing ? (
+                <LoaderCircle className="size-4 animate-spin" />
+              ) : null}
+              {importing === "word"
+                ? "Importing Word…"
+                : importing === "zip"
+                  ? "Importing…"
+                  : "Import"}
+              <ChevronDown className="size-3.5 opacity-60" />
+            </Button>
           )}
-          Import ZIP
-        </Button>
-        <Button
-          disabled={busy}
-          onClick={() => setImportingPdf(true)}
-          title="Turn a PDF into a LaTeX project with the Agent model"
         >
-          <FileText className="size-4" />
-          Import PDF
-        </Button>
-        <Button
-          disabled={busy}
-          onClick={() => wordInput.current?.click()}
-          title="Turn a Word (.docx) file into an editable LaTeX project"
-        >
-          {importing === "word" ? (
-            <LoaderCircle className="size-4 animate-spin" />
-          ) : (
-            <FileText className="size-4" />
-          )}
-          {importing === "word" ? "Importing Word…" : "Import Word"}
-        </Button>
+          <MenuLabel>Start a project from a file</MenuLabel>
+          <MenuItem
+            icon={<FileArchive />}
+            description="Exported from Prism, Overleaf or arXiv"
+            onSelect={() => zipInput.current?.click()}
+          >
+            ZIP archive
+          </MenuItem>
+          <MenuItem
+            icon={<FileText />}
+            description="Rebuilt as LaTeX by the Agent model"
+            onSelect={() => setImportingPdf(true)}
+          >
+            PDF document
+          </MenuItem>
+          <MenuItem
+            icon={<FileType2 />}
+            description="A .docx file, turned into editable LaTeX"
+            onSelect={() => wordInput.current?.click()}
+          >
+            Word document
+          </MenuItem>
+        </Menu>
         <input
           ref={zipInput}
           type="file"
@@ -191,11 +223,11 @@ export function ProjectList({
       </form>
 
       {error && (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="px-1 text-sm text-danger">
           {errorMessage(error)}
         </p>
       )}
-      {notice && <p className="text-sm text-warning">{notice}</p>}
+      {notice && <p className="px-1 text-sm text-warning">{notice}</p>}
 
       <JobList
         initial={initialJobs}
@@ -208,70 +240,116 @@ export function ProjectList({
         onClose={() => setImportingPdf(false)}
         onStarted={(job) => showJob(queryClient, job)}
       />
-
-      {projects.data.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted">
-          No projects yet. Create one or import a ZIP, PDF, or Word document.
-        </p>
-      ) : (
-        <ul className="divide-y divide-border rounded-lg border border-border">
-          {projects.data.map((project) => (
-            <li
-              key={project.id}
-              className="group flex items-center gap-3 px-4 py-3"
-            >
-              <Link
-                href={`/project/${project.id}`}
-                className="min-w-0 flex-1 focus-visible:outline-2 focus-visible:outline-accent"
-              >
-                <span className="block truncate font-medium group-hover:text-accent">
-                  {project.name}
-                </span>
-                <span className="block text-xs text-muted">
-                  {project.mainFile} · edited{" "}
-                  {formatRelative(project.updatedAt)}
-                </span>
-              </Link>
-              <div className="flex gap-1 opacity-60 group-hover:opacity-100">
-                <IconButton
-                  label="Rename"
-                  onClick={() => {
-                    const newName = window.prompt(
-                      "Rename project",
-                      project.name,
-                    );
-                    if (newName?.trim() && newName !== project.name) {
-                      rename.mutate({ id: project.id, newName });
-                    }
-                  }}
-                >
-                  <Pencil className="size-4" />
-                </IconButton>
-                <DownloadMenu projectId={project.id} />
-                <MembersButton
-                  projectId={project.id}
-                  projectName={project.name}
-                />
-                <IconButton
-                  label="Delete"
-                  className="hover:text-danger"
-                  onClick={() => {
-                    if (
-                      window.confirm(
-                        `Delete "${project.name}" and all its files? This cannot be undone.`,
-                      )
-                    ) {
-                      remove.mutate(project.id);
-                    }
-                  }}
-                >
-                  <Trash2 className="size-4" />
-                </IconButton>
-              </div>
-            </li>
-          ))}
-        </ul>
+      {membersOf && (
+        <ProjectMembersDialog
+          projectId={membersOf.id}
+          projectName={membersOf.name}
+          open
+          onClose={() => setMembersOf(null)}
+        />
       )}
+
+      <div className="flex flex-col gap-2">
+        <h2 className="px-1 text-[13px] font-medium text-muted">Projects</h2>
+        {projects.data.length === 0 ? (
+          <p className="rounded-2xl border border-dashed border-border p-10 text-center text-sm text-muted">
+            No projects yet. Create one or import a ZIP, PDF, or Word document.
+          </p>
+        ) : (
+          <Group as="ul">
+            {projects.data.map((project) => (
+              <li
+                key={project.id}
+                className="group flex items-center gap-3 py-2.5 pr-2.5 pl-4 transition-colors first:rounded-t-2xl last:rounded-b-2xl hover:bg-fill/50"
+              >
+                <RowIcon className="bg-accent/12 text-accent">
+                  <FileText />
+                </RowIcon>
+                <Link
+                  href={`/project/${project.id}`}
+                  className="min-w-0 flex-1 rounded-md focus-visible:outline-2 focus-visible:outline-accent"
+                >
+                  <span className="block truncate text-[15px] font-medium">
+                    {project.name}
+                  </span>
+                  <span className="block truncate text-[13px] text-muted">
+                    {project.mainFile} · edited{" "}
+                    {formatRelative(project.updatedAt)}
+                  </span>
+                </Link>
+                <Menu
+                  label={`Actions for ${project.name}`}
+                  trigger={(props) => (
+                    <MenuIconTrigger
+                      {...props}
+                      label={`More actions for ${project.name}`}
+                      className="opacity-70 group-hover:opacity-100 aria-expanded:opacity-100"
+                    >
+                      <Ellipsis className="size-4" />
+                    </MenuIconTrigger>
+                  )}
+                >
+                  <MenuItem
+                    icon={<Pencil />}
+                    onSelect={async () => {
+                      const newName = await askText({
+                        title: "Rename project",
+                        label: "Project name",
+                        initial: project.name,
+                        confirmLabel: "Rename",
+                      });
+                      if (newName && newName !== project.name) {
+                        rename.mutate({ id: project.id, newName });
+                      }
+                    }}
+                  >
+                    Rename…
+                  </MenuItem>
+                  {server && (
+                    <MenuItem
+                      icon={<Users />}
+                      onSelect={() => setMembersOf(project)}
+                    >
+                      Members…
+                    </MenuItem>
+                  )}
+                  <MenuSeparator />
+                  <MenuLabel>Download</MenuLabel>
+                  <MenuItem
+                    icon={<Download />}
+                    href={`/api/projects/${project.id}/export?format=zip`}
+                  >
+                    ZIP
+                  </MenuItem>
+                  <MenuItem
+                    icon={<Download />}
+                    href={`/api/projects/${project.id}/export?format=7z`}
+                  >
+                    7z
+                  </MenuItem>
+                  <MenuSeparator />
+                  <MenuItem
+                    icon={<Trash2 />}
+                    destructive
+                    onSelect={async () => {
+                      const ok = await confirmAction({
+                        title: `Delete “${project.name}”?`,
+                        message:
+                          "All its files are deleted. This cannot be undone.",
+                        confirmLabel: "Delete",
+                        destructive: true,
+                      });
+                      if (ok) remove.mutate(project.id);
+                    }}
+                  >
+                    Delete…
+                  </MenuItem>
+                </Menu>
+              </li>
+            ))}
+          </Group>
+        )}
+      </div>
     </section>
   );
 }

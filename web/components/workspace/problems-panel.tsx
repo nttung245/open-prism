@@ -82,7 +82,7 @@ export function ProblemsPanel({
                   type="button"
                   onClick={() => onSelect(diagnostic)}
                   disabled={!isProjectFile(diagnostic.file)}
-                  className="flex w-full gap-2 px-3 py-1.5 text-left text-xs hover:bg-zinc-200/50 disabled:cursor-default dark:hover:bg-zinc-800/50"
+                  className="flex w-full gap-2 px-3 py-1.5 text-left text-xs hover:bg-fill disabled:cursor-default"
                 >
                   {ICONS[diagnostic.severity]}
                   <span className="min-w-0 flex-1">

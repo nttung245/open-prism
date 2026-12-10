@@ -61,7 +61,7 @@ export function ChangePasswordDialog({
         </div>
       ) : (
         <form onSubmit={onSubmit} noValidate className="flex flex-col gap-3">
-          <label className="flex flex-col gap-1 text-sm">
+          <label className="flex flex-col gap-1.5 text-[13px] font-medium text-foreground/85">
             <span className="font-medium">Current password</span>
             <input
               type="password"
@@ -72,8 +72,8 @@ export function ChangePasswordDialog({
               className={FIELD}
             />
           </label>
-          <div className="flex flex-col gap-1 text-sm">
-            <label className="flex flex-col gap-1">
+          <div className="flex flex-col gap-1.5 text-sm">
+            <label className="flex flex-col gap-1.5">
               <span className="font-medium">New password</span>
               <input
                 type="password"
@@ -89,7 +89,7 @@ export function ChangePasswordDialog({
               At least 12 characters.
             </span>
           </div>
-          <label className="flex flex-col gap-1 text-sm">
+          <label className="flex flex-col gap-1.5 text-[13px] font-medium text-foreground/85">
             <span className="font-medium">New password again</span>
             <input
               type="password"

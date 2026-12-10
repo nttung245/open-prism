@@ -2,6 +2,7 @@ import path from "node:path";
 import {
   type APIRequestContext,
   expect,
+  type Page,
   request,
   test,
 } from "@playwright/test";
@@ -35,6 +36,12 @@ test.afterAll(async () => {
   await api?.dispose();
   await model?.close();
 });
+
+/** Opens the Import PDF dialog from the project list's Import menu. */
+async function openPdfImport(page: Page) {
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  await page.getByRole("menuitem", { name: "PDF document" }).click();
+}
 
 /** Makes the fake model the Agent's model, adding it as a provider when needed. */
 async function chooseFakeAgent() {
@@ -85,7 +92,7 @@ test("import a PDF as a new project", async ({ page }) => {
     expect(
       (await api.put("settings/roles", { data: { agent: null } })).ok(),
     ).toBe(true);
-    await page.getByRole("button", { name: "Import PDF" }).click();
+    await openPdfImport(page);
     const dialog = page.getByRole("dialog", { name: "Import PDF" });
     await dialog.getByLabel("PDF file").setInputFiles(PDF);
     await dialog.getByRole("button", { name: "Import", exact: true }).click();
@@ -97,9 +104,13 @@ test("import a PDF as a new project", async ({ page }) => {
     // The dialog closed on the way: a modal one left open on the hidden page would block the
     // whole Settings page.
     const name = page.getByLabel("Name", { exact: true });
+    // Once a provider exists, the form to add another opens on demand.
+    const addProvider = page.getByRole("button", { name: "Add provider" });
+    await expect(addProvider.first()).toBeVisible();
+    if (!(await name.isVisible())) await addProvider.click();
     await name.fill("Typed on the Settings page");
     await expect(name).toHaveValue("Typed on the Settings page");
-    await page.getByRole("link", { name: "All projects" }).click();
+    await page.getByRole("button", { name: "Back" }).click();
     await expect(page.getByRole("dialog", { name: "Import PDF" })).toBeHidden();
   });
 
@@ -112,7 +123,7 @@ test("import a PDF as a new project", async ({ page }) => {
     .first();
   let job: JobView | undefined;
   await test.step("import the PDF from the project list", async () => {
-    await page.getByRole("button", { name: "Import PDF" }).click();
+    await openPdfImport(page);
     const dialog = page.getByRole("dialog", { name: "Import PDF" });
     await dialog.getByLabel("PDF file").setInputFiles(PDF);
     await expect(dialog.getByLabel("Project name")).toHaveAttribute(
@@ -192,7 +203,7 @@ test("the job list follows an import when the event stream is down", async ({
   await page.goto(`/login?token=${ACCESS_TOKEN}`);
   await expect(page.getByRole("heading", { name: "Open Prism" })).toBeVisible();
 
-  await page.getByRole("button", { name: "Import PDF" }).click();
+  await openPdfImport(page);
   const dialog = page.getByRole("dialog", { name: "Import PDF" });
   await dialog.getByLabel("PDF file").setInputFiles(PDF);
   await dialog.getByLabel("Project name").fill("polled");

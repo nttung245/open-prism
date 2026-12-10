@@ -10,10 +10,12 @@ export const metadata: Metadata = {
 
 export default function SetupPage() {
   return (
-    <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-6 px-6 py-16">
-      <Suspense>
-        <SetupForm />
-      </Suspense>
+    <main className="flex flex-1 items-center justify-center px-4 py-16">
+      <div className="flex w-full max-w-sm flex-col gap-6 rounded-[28px] bg-card p-7 shadow-popover sm:p-8">
+        <Suspense>
+          <SetupForm />
+        </Suspense>
+      </div>
     </main>
   );
 }

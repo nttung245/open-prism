@@ -107,7 +107,7 @@ export function JobList({
   if (jobs.data.length === 0) return null;
   return (
     <section aria-label="Background jobs">
-      <ul className="divide-y divide-border rounded-lg border border-border">
+      <ul className="divide-y divide-border overflow-hidden rounded-2xl bg-card shadow-card">
         {jobs.data.map((job) => (
           <JobRow key={job.id} job={job} />
         ))}
@@ -160,7 +160,7 @@ function JobRow({ job }: { job: JobView }) {
           {job.state === "succeeded" && job.projectId && (
             <Link
               href={`/project/${job.projectId}`}
-              className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1.5 text-sm font-medium hover:bg-panel focus-visible:outline-2 focus-visible:outline-accent"
+              className="inline-flex h-7 items-center gap-1.5 rounded-full bg-fill px-3 text-[13px] font-medium hover:bg-fill-strong focus-visible:outline-2 focus-visible:outline-accent"
             >
               <ExternalLink className="size-4" /> Open project
             </Link>

@@ -5,11 +5,9 @@ import { FileUp, LoaderCircle, X } from "lucide-react";
 import Link from "next/link";
 import { type SubmitEvent, useEffect, useRef, useState } from "react";
 import { Button, IconButton } from "@/components/ui/button";
+import { INPUT } from "@/components/ui/field";
 import { ApiError, apiJson, errorMessage } from "@/lib/api/client";
 import type { JobView } from "@/lib/api/types/JobView";
-
-const INPUT =
-  "w-full min-w-0 rounded-md border border-border bg-background px-3 py-1.5 text-sm outline-none focus:border-accent";
 
 /** `MAX_PDF_BYTES` of the API (`crates/core/src/pdf_pages.rs`). Checked here first: the API
  * refuses a larger upload while it is still being sent, which the page sees as a network error. */
@@ -92,15 +90,18 @@ export function ImportPdfDialog({
       ref={dialog}
       onClose={onClose}
       aria-labelledby="import-pdf-title"
-      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-lg border border-border bg-background text-foreground shadow-xl backdrop:bg-black/40"
+      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-[22px] bg-card text-foreground shadow-popover backdrop:bg-black/30 backdrop:backdrop-blur-[2px]"
     >
-      <form ref={form} onSubmit={onSubmit} className="flex flex-col gap-4 p-5">
+      <form ref={form} onSubmit={onSubmit} className="flex flex-col gap-5 p-6">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 id="import-pdf-title" className="text-base font-semibold">
+            <h2
+              id="import-pdf-title"
+              className="text-[17px] font-semibold tracking-tight"
+            >
               Import PDF
             </h2>
-            <p className="mt-1 text-xs text-muted">
+            <p className="mt-1 text-[13px] leading-relaxed text-muted">
               The Agent model reads each page and writes it as LaTeX in a new
               project. Each page is sent to it as an image, with its text. A
               3-page paper takes 30–60 seconds.
@@ -111,14 +112,14 @@ export function ImportPdfDialog({
           </IconButton>
         </div>
 
-        <label className="flex flex-col gap-1 text-sm">
+        <label className="flex flex-col gap-1.5 text-[13px] font-medium text-foreground/85">
           <span className="font-medium">PDF file</span>
           <input
             type="file"
             accept=".pdf,application/pdf"
             required
             autoFocus
-            className="text-sm file:mr-3 file:rounded-md file:border file:border-border file:bg-background file:px-2.5 file:py-1 file:text-sm hover:file:bg-panel"
+            className="text-sm font-normal text-muted file:mr-3 file:h-8 file:rounded-full file:border-0 file:bg-fill file:px-3.5 file:text-sm file:font-medium file:text-foreground hover:file:bg-fill-strong"
             onChange={(event) => {
               setFile(event.target.files?.[0] ?? null);
               reset();
@@ -126,7 +127,7 @@ export function ImportPdfDialog({
           />
         </label>
 
-        <label className="flex flex-col gap-1 text-sm">
+        <label className="flex flex-col gap-1.5 text-[13px] font-medium text-foreground/85">
           <span className="font-medium">Project name</span>
           <input
             value={name}
@@ -137,7 +138,7 @@ export function ImportPdfDialog({
           />
         </label>
 
-        <label className="flex flex-col gap-1 text-sm">
+        <label className="flex flex-col gap-1.5 text-[13px] font-medium text-foreground/85">
           <span className="font-medium">Pages</span>
           <input
             value={pages}

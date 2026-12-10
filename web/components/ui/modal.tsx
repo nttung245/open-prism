@@ -49,21 +49,26 @@ export function Modal({
         onClose();
       }}
       aria-labelledby={titleId}
-      className={`m-auto rounded-lg border border-border bg-background text-foreground shadow-xl backdrop:bg-black/40 ${viewport ? "h-[calc(100dvh-1rem)] w-[calc(100%-1rem)] max-w-6xl overflow-hidden sm:h-[calc(100dvh-2rem)] sm:w-[calc(100%-2rem)]" : `w-[calc(100%-2rem)] ${wide ? "max-w-2xl" : "max-w-md"}`}`}
+      className={`m-auto bg-card text-foreground shadow-popover backdrop:bg-black/30 backdrop:backdrop-blur-[2px] ${viewport ? "h-[calc(100dvh-1rem)] w-[calc(100%-1rem)] max-w-6xl overflow-hidden rounded-2xl sm:h-[calc(100dvh-2rem)] sm:w-[calc(100%-2rem)]" : `w-[calc(100%-2rem)] rounded-[22px] ${wide ? "max-w-2xl" : "max-w-md"}`}`}
     >
       {open && (
         <div
-          className={`flex flex-col ${viewport ? "h-full min-h-0" : "gap-4 p-5"}`}
+          className={`flex flex-col ${viewport ? "h-full min-h-0" : "gap-5 p-6"}`}
         >
           <div
-            className={`flex justify-between gap-4 ${viewport ? "shrink-0 items-center border-b border-border px-3 py-1.5" : "items-start"}`}
+            className={`flex justify-between gap-4 ${viewport ? "glass shrink-0 items-center border-b border-border px-3 py-1.5" : "items-start"}`}
           >
             <div>
-              <h2 id={titleId} className="text-base font-semibold">
+              <h2
+                id={titleId}
+                className={`font-semibold tracking-tight ${viewport ? "text-[15px]" : "text-[17px]"}`}
+              >
                 {title}
               </h2>
               {description && (
-                <p className="mt-1 text-xs text-muted">{description}</p>
+                <p className="mt-1 text-[13px] leading-relaxed text-muted">
+                  {description}
+                </p>
               )}
             </div>
             <IconButton label="Close" onClick={onClose}>
@@ -77,6 +82,5 @@ export function Modal({
   );
 }
 
-/** A labelled text field, as the dialogs use it. */
-export const FIELD =
-  "rounded-md border border-border bg-background px-2.5 py-1.5 text-sm outline-none focus:border-accent";
+/** A text field, as the dialogs use it. */
+export { INPUT as FIELD } from "./field";

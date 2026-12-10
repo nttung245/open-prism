@@ -95,9 +95,9 @@ export function PageDownload({
             event.preventDefault();
             void download();
           }}
-          className="absolute top-8 right-0 z-30 flex w-64 flex-col gap-2 rounded-md border border-border bg-background p-3 text-xs shadow-lg"
+          className="animate-pop-in absolute top-9 right-0 z-30 flex w-64 flex-col gap-3 rounded-2xl bg-card p-4 text-xs shadow-popover"
         >
-          <label className="flex flex-col gap-1 text-muted">
+          <label className="flex flex-col gap-1.5 text-[13px] font-medium text-foreground/85">
             Pages
             <input
               value={pages}
@@ -105,7 +105,7 @@ export function PageDownload({
               placeholder="3-7, 10"
               // biome-ignore lint/a11y/noAutofocus: the field is the only thing the popup is for.
               autoFocus
-              className="rounded-md border border-border bg-background px-2 py-1 text-sm text-foreground outline-none focus:border-accent"
+              className="h-9 rounded-[10px] border border-transparent bg-fill px-3 text-sm font-normal text-foreground outline-none placeholder:text-muted focus:border-accent focus:bg-card focus:ring-3 focus:ring-accent/20"
             />
           </label>
           {error && (

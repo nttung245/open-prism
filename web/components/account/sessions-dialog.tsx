@@ -52,7 +52,7 @@ export function SessionsDialog({
         </p>
       )}
       {sessions.data && (
-        <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
+        <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-xl bg-fill/50">
           {sessions.data.map((session) => (
             <li
               key={session.id}
@@ -62,7 +62,7 @@ export function SessionsDialog({
                 <p className="truncate font-medium">
                   {describeAgent(session.userAgent)}
                   {session.current && (
-                    <span className="ml-2 rounded bg-panel px-1.5 py-0.5 text-xs font-normal text-muted">
+                    <span className="ml-2 rounded-full bg-accent/12 px-2 py-0.5 text-accent text-xs font-normal text-muted">
                       This device
                     </span>
                   )}
