@@ -41,6 +41,7 @@ Independent document.
   const compile = page.getByRole("button", { name: "Compile", exact: true });
   const files = page.getByRole("navigation", { name: "Project files" });
   const download = page.getByRole("link", { name: "Download PDF" });
+  const currentPage = page.getByRole("spinbutton", { name: "Current page" });
   const run = async (file: string | null) => {
     const accepted = page.waitForResponse((response) => {
       const url = new URL(response.url());
@@ -60,10 +61,12 @@ Independent document.
   };
 
   await run(null);
-  await expect(page.getByText("1 / 2", { exact: true })).toBeVisible();
+  await expect(currentPage).toHaveValue("1");
+  await expect(page.getByText("/ 2", { exact: true })).toBeVisible();
   await files.getByTitle("chapter.tex", { exact: true }).click();
   const preview = await run("chapter.tex");
-  await expect(page.getByText("1 / 1", { exact: true })).toBeVisible();
+  await expect(currentPage).toHaveValue("1");
+  await expect(page.getByText("/ 1", { exact: true })).toBeVisible();
   await expect(download).toHaveAttribute("download", "chapter.pdf");
   const search = await request.get(
     `${project}/runs/${preview}/synctex/forward?file=chapter.tex&line=2`,
@@ -113,7 +116,8 @@ Independent document.
   await expect(download).toHaveAttribute("download", "standalone.pdf");
   await files.getByTitle("main.tex", { exact: true }).click();
   await run(null);
-  await expect(page.getByText("1 / 2", { exact: true })).toBeVisible();
+  await expect(currentPage).toHaveValue("1");
+  await expect(page.getByText("/ 2", { exact: true })).toBeVisible();
 
   await page.reload();
   await expect(fontSize).toHaveValue("17.5");
