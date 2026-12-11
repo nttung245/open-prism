@@ -122,6 +122,8 @@ export function PdfViewer({
   const activeDoc = useRef(doc);
   activeDoc.current = doc;
   const navigation = useRef(0);
+  /** The page asked for in the page field, while the view stays where that put it. */
+  const jumped = useRef<{ page: number; scrollTop: number } | null>(null);
 
   const captureAnchor = useCallback((point?: Point) => {
     const element = container.current;
@@ -379,11 +381,36 @@ export function PdfViewer({
   const onScroll = () => {
     const element = container.current;
     if (!element || sizes.length === 0) return;
+    const pinned = jumped.current;
+    if (
+      pinned &&
+      pinned.page <= sizes.length &&
+      Math.abs(element.scrollTop - pinned.scrollTop) < 1
+    ) {
+      setCurrentPage(pinned.page);
+      return;
+    }
+    jumped.current = null;
     const tops = pageTops(sizes, scale);
     const middle = element.scrollTop + element.clientHeight / 2;
     let page = 0;
     while (page + 1 < tops.length && tops[page + 1] <= middle) page += 1;
     setCurrentPage(page + 1);
+  };
+
+  /**
+   * Shows `page` (1-based) from its top. It stays the current page until the view moves, even
+   * when it is too close to the end of the document to reach the top.
+   */
+  const goToPage = (page: number) => {
+    const element = container.current;
+    const top = pageTops(sizes, scale)[page - 1];
+    if (!element || top === undefined) return;
+    // A link still being resolved must not move the view afterwards.
+    navigation.current += 1;
+    element.scrollTop = top - PADDING;
+    jumped.current = { page, scrollTop: element.scrollTop };
+    setCurrentPage(page);
   };
 
   const followLink = async (target: Destination) => {
@@ -425,9 +452,20 @@ export function PdfViewer({
   const viewer = (
     <div className="flex h-full min-h-0 flex-col bg-canvas">
       <div className="flex h-9 shrink-0 items-center gap-1 border-b border-border bg-background px-2 text-xs text-muted">
-        <span className="tabular-nums">
-          {sizes.length > 0 ? `${currentPage} / ${sizes.length}` : "—"}
-        </span>
+        {sizes.length > 0 ? (
+          <NumberField
+            label="Current page"
+            title={`Go to page (1–${sizes.length})`}
+            value={currentPage}
+            min={1}
+            max={sizes.length}
+            step={1}
+            unit={`/ ${sizes.length}`}
+            onCommit={goToPage}
+          />
+        ) : (
+          <span className="px-1">—</span>
+        )}
         {sourcePath && (
           <span className="min-w-0 truncate px-1" title={sourcePath}>
             {sourcePath.split("/").at(-1)}
@@ -510,7 +548,7 @@ export function PdfViewer({
       <div
         ref={container}
         onScroll={onScroll}
-        className="relative min-h-0 flex-1 overflow-auto"
+        className="scrollbar-visible relative min-h-0 flex-1 overflow-auto"
         style={{ padding: PADDING }}
       >
         {error && !doc && (

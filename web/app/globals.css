@@ -233,6 +233,13 @@
   );
 }
 
+/* A long document's scroll bar: full width, with a thumb dark enough to find and drag. */
+@utility scrollbar-visible {
+  scrollbar-width: auto;
+  scrollbar-color: color-mix(in oklab, var(--muted) 65%, transparent)
+    transparent;
+}
+
 @utility shadow-card {
   box-shadow:
     0 0 0 0.5px var(--border),
