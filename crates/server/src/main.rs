@@ -3,6 +3,7 @@ mod chat;
 mod cli;
 mod compiler;
 mod completion;
+mod converters;
 mod db;
 mod error;
 mod events;

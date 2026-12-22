@@ -11,6 +11,7 @@ import {
   Ellipsis,
   History,
   LoaderCircle,
+  Pencil,
   Play,
   Settings,
   Type,
@@ -82,6 +83,7 @@ import type { Project } from "@/lib/api/types/Project";
 import type { ProjectEngine } from "@/lib/api/types/ProjectEngine";
 import type { ProjectEvent } from "@/lib/api/types/ProjectEvent";
 import type { TreeResponse } from "@/lib/api/types/TreeResponse";
+import type { UpdateProjectRequest } from "@/lib/api/types/UpdateProjectRequest";
 import { isLatexFile, SuggestionCache } from "@/lib/editor/ghost-text";
 import { textAroundPos } from "@/lib/editor/image-input";
 import {
@@ -171,6 +173,7 @@ export default function Workspace({
   const nodes = useMemo(() => buildTree(tree.data?.entries ?? []), [tree.data]);
 
   const [notice, setNotice] = useState<string | null>(null);
+  const [renamingProject, setRenamingProject] = useState(false);
   // Server mode: someone removed this person from the project while it was open.
   const [lostAccess, setLostAccess] = useState(false);
   // The right-hand panel shows the assistant or the history, never both.
@@ -801,17 +804,38 @@ export default function Workspace({
   }, [store]);
 
   // --- project settings and file operations ------------------------------------------
-  const updateProject = async (
-    patch: Partial<Pick<Project, "mainFile" | "engine">>,
-  ) => {
+  const updateProject = async (patch: UpdateProjectRequest) => {
+    const queryKey = ["project", id];
     try {
+      await queryClient.cancelQueries({ queryKey });
       const updated = await apiJson<Project>(`/api/projects/${id}`, {
         method: "PATCH",
         json: patch,
       });
-      queryClient.setQueryData(["project", id], updated);
+      queryClient.setQueryData<Project>(queryKey, (current) =>
+        current && current.updatedAt > updated.updatedAt ? current : updated,
+      );
+      if (patch.name !== undefined) {
+        void queryClient.invalidateQueries({ queryKey: ["projects"] });
+      }
     } catch (error) {
       setNotice(errorMessage(error));
+    }
+  };
+
+  const renameProject = async () => {
+    if (renamingProject) return;
+    setRenamingProject(true);
+    try {
+      const name = await askText({
+        title: "Rename project",
+        label: "Project name",
+        initial: project.name,
+        confirmLabel: "Rename",
+      });
+      if (name && name !== project.name) await updateProject({ name });
+    } finally {
+      setRenamingProject(false);
     }
   };
 
@@ -958,7 +982,22 @@ export default function Workspace({
       <header className="glass relative z-20 flex h-12 shrink-0 items-center gap-1.5 border-b border-border px-2">
         <BackButton />
         <div className="flex min-w-0 flex-col leading-tight">
-          <h1 className="truncate text-sm font-semibold">{project.name}</h1>
+          <h1 className="min-w-0 text-sm font-semibold">
+            <button
+              type="button"
+              title="Rename project"
+              aria-haspopup="dialog"
+              aria-disabled={renamingProject}
+              onClick={() => void renameProject()}
+              className="flex max-w-full items-center gap-1.5 rounded-sm text-left hover:text-accent focus-visible:outline-2 focus-visible:outline-accent aria-disabled:cursor-wait"
+            >
+              <span className="truncate">{project.name}</span>
+              <Pencil
+                aria-hidden="true"
+                className="size-3 shrink-0 text-muted"
+              />
+            </button>
+          </h1>
           <span className="hidden truncate text-[11px] text-muted sm:inline">
             main: {project.mainFile}
           </span>

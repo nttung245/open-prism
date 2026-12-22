@@ -235,22 +235,22 @@ pub async fn update(
     id: &str,
     request: UpdateProjectRequest,
 ) -> Result<Project, ApiError> {
-    let mut project = get(state, id).await?;
-    if let Some(name) = request.name {
-        project.name = validate_name(&name)?;
-    }
-    if let Some(main_file) = request.main_file {
-        project.main_file = RelPath::parse(&main_file)?.as_str().to_owned();
-    }
-    if let Some(engine) = request.engine {
-        project.engine = engine;
-    }
+    get(state, id).await?;
+    let name = request.name.as_deref().map(validate_name).transpose()?;
+    let main_file = request
+        .main_file
+        .as_deref()
+        .map(RelPath::parse)
+        .transpose()?;
+    let engine = request.engine.map(|engine| engine.as_str());
+    // Read omitted fields from the row at write time so simultaneous patches compose.
     sqlx::query(
-        "UPDATE projects SET name = ?, main_file = ?, engine = ?, updated_at = ? WHERE id = ?",
+        "UPDATE projects SET name = COALESCE(?, name), main_file = COALESCE(?, main_file), \
+         engine = COALESCE(?, engine), updated_at = ? WHERE id = ?",
     )
-    .bind(&project.name)
-    .bind(&project.main_file)
-    .bind(project.engine.as_str())
+    .bind(name)
+    .bind(main_file.as_ref().map(RelPath::as_str))
+    .bind(engine)
     .bind(now_ms())
     .bind(id)
     .execute(&state.db)

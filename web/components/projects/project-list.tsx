@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  ArrowLeftRight,
   ChevronDown,
   Download,
   Ellipsis,
@@ -32,6 +33,7 @@ import { apiFetch, apiJson, errorMessage } from "@/lib/api/client";
 import type { ImportResponse } from "@/lib/api/types/ImportResponse";
 import type { JobView } from "@/lib/api/types/JobView";
 import type { Project } from "@/lib/api/types/Project";
+import { ConvertFilesDialog } from "./convert-files-dialog";
 import { ImportPdfDialog } from "./import-pdf-dialog";
 import { JobList, showJob } from "./job-list";
 import { ProjectMembersDialog, useServerMode } from "./members-dialog";
@@ -55,6 +57,7 @@ export function ProjectList({
   const [name, setName] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const [importingPdf, setImportingPdf] = useState(false);
+  const [converting, setConverting] = useState(false);
   const [membersOf, setMembersOf] = useState<Project | null>(null);
   const server = useServerMode();
   const zipInput = useRef<HTMLInputElement>(null);
@@ -191,10 +194,19 @@ export function ProjectList({
           </MenuItem>
           <MenuItem
             icon={<FileType2 />}
-            description="A .docx file, turned into editable LaTeX"
+            description="Convert a .doc or .docx file to editable LaTeX"
             onSelect={() => wordInput.current?.click()}
           >
             Word document
+          </MenuItem>
+          <MenuSeparator />
+          <MenuLabel>Without starting a project</MenuLabel>
+          <MenuItem
+            icon={<ArrowLeftRight />}
+            description="Between Word, PDF, text and images"
+            onSelect={() => setConverting(true)}
+          >
+            Convert files…
           </MenuItem>
         </Menu>
         <input
@@ -211,7 +223,7 @@ export function ProjectList({
         <input
           ref={wordInput}
           type="file"
-          accept=".docx"
+          accept=".doc,.docx"
           aria-label="Word file"
           className="hidden"
           onChange={(event) => {
@@ -240,6 +252,9 @@ export function ProjectList({
         onClose={() => setImportingPdf(false)}
         onStarted={(job) => showJob(queryClient, job)}
       />
+      {converting && (
+        <ConvertFilesDialog onClose={() => setConverting(false)} />
+      )}
       {membersOf && (
         <ProjectMembersDialog
           projectId={membersOf.id}

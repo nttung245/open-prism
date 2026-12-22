@@ -127,6 +127,35 @@ pub(super) fn zip_of(entries: &[(&str, &[u8])]) -> Vec<u8> {
 }
 
 #[tokio::test]
+async fn word_import_validates_the_uploaded_format_before_creating_a_project() {
+    let app = TestApp::new(Vec::new()).await;
+    for (filename, message) in [
+        ("paper.DOC", "not a readable Word 97–2003 (.doc)"),
+        ("paper.DOCX", "not a readable Word (.docx)"),
+        ("paper.txt", "Choose a Word (.doc or .docx)"),
+    ] {
+        let (content_type, body) = multipart(&[("file", Some(filename), b"not a Word file")]);
+        let reply = app
+            .send(
+                TestApp::request(Method::POST, "/api/imports/word")
+                    .header(header::CONTENT_TYPE, content_type)
+                    .body(Body::from(body))
+                    .unwrap(),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::BAD_REQUEST);
+        assert!(
+            reply.json()["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains(message)
+        );
+    }
+    let projects = app.call(Method::GET, "/api/projects", None).await;
+    assert_eq!(projects.json(), json!([]));
+}
+
+#[tokio::test]
 async fn project_lifecycle() {
     let app = TestApp::new(Vec::new()).await;
     let id = app.create_project("  My paper ").await;
