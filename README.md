@@ -98,6 +98,9 @@ just start      # runs both and prints a sign-in link
 - **Search the project** with Ctrl+Shift+F (Cmd+Shift+F on a Mac) or the magnifier next to
   **Outline**. It finds text in every text file, open or not; click a result to go to it. It can
   match case, whole words or a regular expression. Ctrl+F finds and replaces in the open file.
+- **Pick up where you left off.** A project opens again with the same tabs, the cursor and scroll
+  position in each file, and the same place in the PDF. Your browser remembers this, so another
+  browser or computer starts at the main file.
 
 ### Appearance
 

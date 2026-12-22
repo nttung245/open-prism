@@ -99,6 +99,13 @@ import {
 import { fetchMembers, membersKey } from "@/lib/members";
 import { centre, type Rect } from "@/lib/pdf/capture";
 import { DocumentStore, httpTransport } from "@/lib/workspace/documents";
+import {
+  loadWorkspace,
+  type PdfPlace,
+  type Place,
+  tabsToRestore,
+  WorkspaceMemory,
+} from "@/lib/workspace/memory";
 import { CursorPosition } from "@/lib/workspace/outline";
 import {
   EMPTY_QUERY,
@@ -381,15 +388,59 @@ export default function Workspace({
     return true;
   };
 
-  // Open the main file first.
-  const openedMain = useRef(false);
+  // --- coming back to the project ------------------------------------------------------
+  const [saved] = useState(() => loadWorkspace(id));
+  const [tops] = useState(() => new Map<string, Place>());
+  const pdfPlace = useRef<PdfPlace | null>(saved?.pdf ?? null);
+  const opened = useRef(false);
+  const [memory] = useState(
+    () =>
+      new WorkspaceMemory(id, () =>
+        opened.current
+          ? {
+              tabs: store
+                .tabs()
+                .map((tab) => ({ ...tab, top: tops.get(tab.path) ?? null })),
+              active: store.getSnapshot().active,
+              pdf: pdfPlace.current,
+            }
+          : null,
+      ),
+  );
+  // Open the files of the last time, or the main file.
   useEffect(() => {
-    if (openedMain.current || !tree.data) return;
-    openedMain.current = true;
-    if (tree.data.entries.some((e) => e.path === project.mainFile)) {
+    if (opened.current || !tree.data) return;
+    opened.current = true;
+    const files = new Set(
+      tree.data.entries.filter((e) => e.kind === "file").map((e) => e.path),
+    );
+    const last = tabsToRestore(saved, files);
+    if (last) {
+      for (const { path, top } of last.tabs) if (top) tops.set(path, top);
+      void store.restore(last.tabs, last.active);
+    } else if (files.has(project.mainFile)) {
       void store.open(project.mainFile);
     }
-  }, [tree.data, project.mainFile, store]);
+  }, [tree.data, project.mainFile, store, saved, tops]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: tabs opened, closed or shown.
+  useEffect(() => {
+    // A closed file opens at its start again.
+    for (const path of tops.keys()) if (!store.isOpen(path)) tops.delete(path);
+    memory.touch();
+  }, [snapshot, memory, store, tops]);
+  useEffect(() => {
+    // Phones may end a hidden page without any further event.
+    const onHide = () => {
+      if (document.visibilityState === "hidden") memory.flush();
+    };
+    window.addEventListener("pagehide", memory.flush);
+    document.addEventListener("visibilitychange", onHide);
+    return () => {
+      window.removeEventListener("pagehide", memory.flush);
+      document.removeEventListener("visibilitychange", onHide);
+      memory.flush();
+    };
+  }, [memory]);
 
   // --- compilation -------------------------------------------------------------------
   const [running, setRunning] = useState(false);
@@ -1045,8 +1096,9 @@ export default function Workspace({
     (path: string, state: Parameters<DocumentStore["update"]>[1]) => {
       store.update(path, state);
       cursor.set(path, state.doc.lineAt(state.selection.main.head).number);
+      memory.touch();
     },
-    [store, cursor],
+    [store, cursor, memory],
   );
   // A file just shown has its cursor somewhere already.
   useEffect(() => {
@@ -1398,7 +1450,9 @@ export default function Workspace({
                         fontSize={fontSize}
                         getState={getState}
                         diagnostics={activeDiagnostics}
+                        tops={tops}
                         onChange={onChange}
+                        onScroll={memory.touch}
                         onView={attachView}
                       />
                     )
@@ -1453,6 +1507,11 @@ export default function Workspace({
             sourcePath={pdf?.target}
             downloadName={`${pdf?.target ? basename(pdf.target).replace(/\.[^.]+$/, "") : project.name}.pdf`}
             highlight={highlight}
+            startAt={saved?.pdf ?? null}
+            onPlace={(place) => {
+              pdfPlace.current = place;
+              memory.touch();
+            }}
             onInverseSearch={(page, x, y) => void inverseSearch(page, x, y)}
             onCapture={(capture) => void captureToChat(capture)}
             onNotice={setNotice}

@@ -97,6 +97,9 @@ just start      # chạy cả hai và in ra link đăng nhập
   **Outline**. Tìm trong mọi tệp văn bản, kể cả tệp chưa mở; bấm vào kết quả để tới đó. Có thể
   phân biệt hoa thường, tìm nguyên từ hoặc dùng biểu thức chính quy. Ctrl+F tìm và thay thế
   trong tệp đang mở.
+- **Mở lại đúng chỗ đang làm.** Project mở lại với các tab cũ, vị trí con trỏ và vị trí cuộn trong
+  từng tệp, và đúng chỗ đang xem trong PDF. Trình duyệt ghi nhớ những điều này, nên trình duyệt
+  hoặc máy khác sẽ bắt đầu từ tệp chính.
 
 ### Giao diện
 
