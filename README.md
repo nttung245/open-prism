@@ -87,6 +87,15 @@ just start      # runs both and prints a sign-in link
 4. Create a project, compile it with `Ctrl+Enter`, and open the assistant with the robot
    button.
 
+### Write and navigate
+
+- **Completion** opens while you type: LaTeX commands and environments, your project's own macros,
+  the labels for `\ref`, the citation keys for `\cite`, and file paths for `\input` and
+  `\includegraphics`. Enter or Tab accepts, Esc closes, and Ctrl+Space opens it by hand. It offers
+  only labels and keys that your project already has.
+- **Outline**, next to **Files**, lists the chapters and sections in the order of the document,
+  across included files. Click one to go to it; the heading you are working under is highlighted.
+
 ### Appearance
 
 Under **Appearance** in Settings, choose a light or dark theme, or follow the system. Pick an

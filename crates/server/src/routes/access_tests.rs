@@ -36,6 +36,12 @@ fn routes(
         ),
         ("/projects/{id}/tree", Method::GET, project("/tree"), None),
         (
+            "/projects/{id}/symbols",
+            Method::GET,
+            project("/symbols"),
+            None,
+        ),
+        (
             "/projects/{id}/files/{*path}",
             Method::GET,
             project("/files/main.tex"),

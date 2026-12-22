@@ -11,12 +11,14 @@ import {
   FolderPlus,
   Image as ImageIcon,
   Pencil,
+  Plus,
   Star,
   Trash2,
   Upload,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { IconButton } from "@/components/ui/button";
+import { Menu, MenuIconTrigger, MenuItem } from "@/components/ui/menu";
 import { extension, fileKind, type TreeNode } from "@/lib/files/paths";
 
 export type TreeActions = {
@@ -45,12 +47,15 @@ export function FileTree({
   mainFile,
   dirty,
   actions,
+  switcher,
 }: {
   nodes: TreeNode[];
   active: string | null;
   mainFile: string;
   dirty: Set<string>;
   actions: TreeActions;
+  /** Shown in the header: the choice between this panel and the outline. */
+  switcher: ReactNode;
 }) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const upload = useRef<HTMLInputElement>(null);
@@ -174,18 +179,33 @@ export function FileTree({
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex h-9 shrink-0 items-center gap-1 border-b border-border px-2">
-        <span className="flex-1 text-xs font-medium uppercase tracking-wide text-muted">
-          Files
-        </span>
-        <IconButton label="New file" onClick={() => actions.createFile("")}>
-          <FilePlus2 className="size-4" />
-        </IconButton>
-        <IconButton label="New folder" onClick={() => actions.createFolder("")}>
-          <FolderPlus className="size-4" />
-        </IconButton>
-        <IconButton label="Upload files" onClick={() => startUpload("")}>
-          <Upload className="size-4" />
-        </IconButton>
+        {switcher}
+        <Menu
+          label="Add files"
+          align="start"
+          width="w-48"
+          trigger={(props) => (
+            <MenuIconTrigger {...props} label="Add files" className="size-7">
+              <Plus className="size-4" />
+            </MenuIconTrigger>
+          )}
+        >
+          <MenuItem
+            icon={<FilePlus2 />}
+            onSelect={() => actions.createFile("")}
+          >
+            New file…
+          </MenuItem>
+          <MenuItem
+            icon={<FolderPlus />}
+            onSelect={() => actions.createFolder("")}
+          >
+            New folder…
+          </MenuItem>
+          <MenuItem icon={<Upload />} onSelect={() => startUpload("")}>
+            Upload files…
+          </MenuItem>
+        </Menu>
       </div>
       <nav
         className="min-h-0 flex-1 overflow-auto p-1"

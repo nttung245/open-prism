@@ -6,6 +6,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use openprism_core::files::{self, FileEntry, FileError, Precondition};
 use openprism_core::paths::RelPath;
+use openprism_core::symbols::{self, ProjectSymbols};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -70,6 +71,7 @@ pub struct UploadResponse {
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/projects/{id}/tree", get(tree))
+        .route("/projects/{id}/symbols", get(project_symbols))
         .route(
             "/projects/{id}/files/{*path}",
             get(read)
@@ -92,6 +94,18 @@ async fn tree(
     let root = state.paths.project_dir(&id);
     let entries = tokio::task::spawn_blocking(move || files::list_tree(&root)).await??;
     Ok(Json(TreeResponse { entries }))
+}
+
+/// Headings, labels, citation keys and macros, for the outline and completion.
+async fn project_symbols(
+    State(state): State<AppState>,
+    ProjectAccess { id, .. }: ProjectAccess,
+) -> Result<Json<ProjectSymbols>, ApiError> {
+    let project = projects::get(&state, &id).await?;
+    let root = state.paths.project_dir(&id);
+    let symbols =
+        tokio::task::spawn_blocking(move || symbols::scan(&root, &project.main_file)).await??;
+    Ok(Json(symbols))
 }
 
 async fn read(
