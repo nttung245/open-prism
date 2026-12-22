@@ -333,5 +333,11 @@ const panelTheme = EditorView.theme({
   },
 });
 
-/** Find and replace, opened with Mod-f (see `searchKeymap`). */
-export const searchPanel: Extension = [search({ createPanel }), panelTheme];
+/**
+ * Find and replace, opened with Mod-f (see `searchKeymap`). `literal`: otherwise the `\t` of
+ * `\textbf` would stand for a tab.
+ */
+export const searchPanel: Extension = [
+  search({ createPanel, literal: true }),
+  panelTheme,
+];
