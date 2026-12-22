@@ -75,8 +75,8 @@ export type EditorActions = {
 };
 
 export type CodeEditorHandle = {
-  /** Moves the cursor to a 1-based line (and column) and scrolls it into view. */
-  goTo: (line: number, column?: number | null) => void;
+  /** Selects `length` characters at a 1-based line (and column) and scrolls them into view. */
+  goTo: (line: number, column?: number | null, length?: number) => void;
   /** 1-based line and column of the main cursor. */
   cursor: () => { line: number; column: number } | null;
   /** The main selection (empty text when nothing is selected). */
@@ -395,7 +395,7 @@ export function CodeEditor({
   useImperativeHandle(
     handle,
     () => ({
-      goTo(line, column) {
+      goTo(line, column, length = 0) {
         const editor = view.current;
         if (!editor) return;
         const target = editor.state.doc.line(
@@ -406,7 +406,10 @@ export function CodeEditor({
           target.to,
         );
         editor.dispatch({
-          selection: EditorSelection.cursor(pos),
+          selection: EditorSelection.single(
+            pos,
+            Math.min(pos + length, target.to),
+          ),
           effects: EditorView.scrollIntoView(pos, { y: "center" }),
         });
         editor.focus();

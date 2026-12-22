@@ -42,6 +42,12 @@ fn routes(
             None,
         ),
         (
+            "/projects/{id}/search",
+            Method::GET,
+            project("/search?q=a"),
+            None,
+        ),
+        (
             "/projects/{id}/files/{*path}",
             Method::GET,
             project("/files/main.tex"),

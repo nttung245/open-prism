@@ -12,6 +12,7 @@ pub mod latexlog;
 pub mod paths;
 pub mod pdf_pages;
 pub mod pdf_render;
+pub mod search;
 pub mod symbols;
 pub mod synctex;
 #[cfg(all(test, unix))]

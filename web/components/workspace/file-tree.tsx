@@ -185,7 +185,7 @@ export function FileTree({
           align="start"
           width="w-48"
           trigger={(props) => (
-            <MenuIconTrigger {...props} label="Add files" className="size-7">
+            <MenuIconTrigger {...props} label="Add files" className="size-7!">
               <Plus className="size-4" />
             </MenuIconTrigger>
           )}

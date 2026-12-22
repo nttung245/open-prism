@@ -13,6 +13,7 @@ import {
   LoaderCircle,
   Pencil,
   Play,
+  Search,
   Settings,
   Type,
   Users,
@@ -29,7 +30,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { Group, Panel, Separator } from "react-resizable-panels";
+import { Group, Panel, Separator, usePanelRef } from "react-resizable-panels";
 import { UserMenu } from "@/components/account/user-menu";
 import {
   type AssistantHandle,
@@ -100,6 +101,10 @@ import { centre, type Rect } from "@/lib/pdf/capture";
 import { DocumentStore, httpTransport } from "@/lib/workspace/documents";
 import { CursorPosition } from "@/lib/workspace/outline";
 import {
+  EMPTY_QUERY,
+  searchableSelection,
+} from "@/lib/workspace/project-search";
+import {
   CodeEditor,
   type CodeEditorHandle,
   createEditorState,
@@ -113,6 +118,7 @@ import {
   isProjectFile,
   ProblemsPanel,
 } from "./problems-panel";
+import { ProjectSearch } from "./project-search";
 
 const ENGINES: Array<{ value: ProjectEngine; label: string }> = [
   { value: "auto", label: "Auto" },
@@ -129,15 +135,17 @@ const DEFAULT_FONT_SIZE = 14;
 const MIN_FONT_SIZE = 8;
 const MAX_FONT_SIZE = 72;
 
-/** Ctrl+F, or Cmd+F on Apple systems, where Ctrl+F moves the cursor in text fields. */
-function isFindShortcut(event: KeyboardEvent): boolean {
+/**
+ * Ctrl+F (with Shift: in the whole project), or Cmd+F on Apple systems, where Ctrl+F moves the
+ * cursor in text fields.
+ */
+function findShortcut(event: KeyboardEvent): "file" | "project" | null {
   const apple = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
   const mod = apple
     ? event.metaKey && !event.ctrlKey
     : event.ctrlKey && !event.metaKey;
-  return (
-    mod && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "f"
-  );
+  if (!mod || event.altKey || event.key.toLowerCase() !== "f") return null;
+  return event.shiftKey ? "project" : "file";
 }
 
 function readAutoCompile(): boolean {
@@ -183,6 +191,11 @@ export default function Workspace({
   const [cursor] = useState(() => new CursorPosition());
   const [filesPanel, setFilesPanel] = useState<FilesPanel>("files");
   useEffect(() => setFilesPanel(readFilesPanel()), []);
+  // The search takes the place of the files or the outline while it is open.
+  const [searching, setSearching] = useState(false);
+  const [searchRequest, setSearchRequest] = useState(0);
+  const lastSearch = useRef(EMPTY_QUERY);
+  const filesColumn = usePanelRef();
 
   const [notice, setNotice] = useState<string | null>(null);
   const [renamingProject, setRenamingProject] = useState(false);
@@ -290,11 +303,18 @@ export default function Workspace({
     path: string;
     line: number;
     column: number | null;
+    length: number;
   } | null>(null);
 
   const openAt = useCallback(
-    async (path: string, line?: number | null, column?: number | null) => {
-      if (line) pendingGoto.current = { path, line, column: column ?? null };
+    async (
+      path: string,
+      line?: number | null,
+      column?: number | null,
+      length = 0,
+    ) => {
+      if (line)
+        pendingGoto.current = { path, line, column: column ?? null, length };
       await store.open(path);
     },
     [store],
@@ -305,7 +325,7 @@ export default function Workspace({
     const goto = pendingGoto.current;
     if (!goto || snapshot.active !== goto.path || !editor.current) return;
     if (activeDoc?.loading) return;
-    editor.current.goTo(goto.line, goto.column);
+    editor.current.goTo(goto.line, goto.column, goto.length);
     pendingGoto.current = null;
   });
 
@@ -722,6 +742,7 @@ export default function Workspace({
       case "filesChanged":
         void queryClient.invalidateQueries({ queryKey: ["tree", id] });
         void queryClient.invalidateQueries({ queryKey: ["symbols", id] });
+        void queryClient.invalidateQueries({ queryKey: ["search", id] });
         void store.refresh(event.paths);
         break;
       case "compileStarted":
@@ -764,6 +785,7 @@ export default function Workspace({
       case "resync":
         void queryClient.invalidateQueries({ queryKey: ["tree", id] });
         void queryClient.invalidateQueries({ queryKey: ["symbols", id] });
+        void queryClient.invalidateQueries({ queryKey: ["search", id] });
         void queryClient.invalidateQueries({
           queryKey: ["compile-latest", id],
         });
@@ -794,6 +816,17 @@ export default function Workspace({
     });
   }, [id, lostAccess]);
 
+  /** Opens the search of the whole project, for the selected text if there is any. */
+  const openProjectSearch = useCallback(() => {
+    const text = searchableSelection(editor.current?.selection()?.text);
+    if (text !== null)
+      lastSearch.current = { ...lastSearch.current, text, regexp: false };
+    // The column may have been dragged shut.
+    if (filesColumn.current?.isCollapsed()) filesColumn.current.expand();
+    setSearching(true);
+    setSearchRequest((count) => count + 1);
+  }, [filesColumn]);
+
   // Global shortcuts (also when the editor is not focused) and unsaved-changes guard.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -806,7 +839,7 @@ export default function Workspace({
       } else if (mod && event.key.toLowerCase() === "s") {
         event.preventDefault();
         actions.current.save();
-      } else if (isFindShortcut(event)) {
+      } else if (findShortcut(event) === "file") {
         // The browser's find sees only the lines of the editor that are on screen.
         const handle = editor.current;
         if (!handle || document.querySelector("dialog[open]")) return;
@@ -814,16 +847,27 @@ export default function Workspace({
         handle.openSearch();
       }
     };
+    // Before the editor sees it: with Caps Lock, or Cmd on a Mac, the key is a lower-case "f",
+    // which the editor takes for its own find.
+    const onKeyFirst = (event: KeyboardEvent) => {
+      if (findShortcut(event) !== "project") return;
+      if (document.querySelector("dialog[open]")) return;
+      event.preventDefault();
+      event.stopPropagation();
+      openProjectSearch();
+    };
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
       if (store.hasUnsavedChanges()) event.preventDefault();
     };
     window.addEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKeyFirst, true);
     window.addEventListener("beforeunload", onBeforeUnload);
     return () => {
       window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keydown", onKeyFirst, true);
       window.removeEventListener("beforeunload", onBeforeUnload);
     };
-  }, [store]);
+  }, [store, openProjectSearch]);
 
   // --- project settings and file operations ------------------------------------------
   const updateProject = async (patch: UpdateProjectRequest) => {
@@ -1013,20 +1057,31 @@ export default function Workspace({
   }, [snapshot, store, cursor]);
 
   const filesSwitcher = (
-    <Segmented
-      label="Project panel"
-      className="min-w-0 flex-1"
-      value={filesPanel}
-      options={FILES_PANELS}
-      onChange={(next) => {
-        setFilesPanel(next);
-        try {
-          window.localStorage.setItem(FILES_PANEL_KEY, next);
-        } catch {
-          // Storage may be unavailable; the choice then lasts for this page only.
-        }
-      }}
-    />
+    <>
+      <Segmented
+        label="Project panel"
+        compact
+        className="min-w-0 flex-1"
+        value={filesPanel}
+        options={FILES_PANELS}
+        onChange={(next) => {
+          setFilesPanel(next);
+          try {
+            window.localStorage.setItem(FILES_PANEL_KEY, next);
+          } catch {
+            // Storage may be unavailable; the choice then lasts for this page only.
+          }
+        }}
+      />
+      <IconButton
+        label="Search the project"
+        title="Search the project (Ctrl+Shift+F)"
+        className="size-7!"
+        onClick={openProjectSearch}
+      >
+        <Search className="size-4" />
+      </IconButton>
+    </>
   );
 
   return (
@@ -1206,12 +1261,29 @@ export default function Workspace({
       <Group orientation="horizontal" className="min-h-0 flex-1">
         <Panel
           id="files"
+          panelRef={filesColumn}
           defaultSize="18"
           minSize="10"
           collapsible
           className="bg-panel"
         >
-          {filesPanel === "outline" ? (
+          {searching ? (
+            <ProjectSearch
+              projectId={id}
+              initial={() => lastSearch.current}
+              focusRequest={searchRequest}
+              onQuery={(query) => {
+                lastSearch.current = query;
+              }}
+              onSelect={(path, match) =>
+                void openAt(path, match.line, match.column, match.length)
+              }
+              onClose={() => {
+                setSearching(false);
+                editor.current?.focus();
+              }}
+            />
+          ) : filesPanel === "outline" ? (
             <Outline
               headings={symbols.data?.outline ?? null}
               error={symbols.error ? errorMessage(symbols.error) : null}

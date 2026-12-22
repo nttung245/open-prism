@@ -2408,6 +2408,7 @@ dependencies = [
  "lopdf",
  "nix",
  "notify",
+ "regex",
  "serde",
  "serde_json",
  "sevenz-rust2",
@@ -2418,6 +2419,7 @@ dependencies = [
  "tokio-util",
  "tracing",
  "ts-rs",
+ "unicode-normalization",
  "which",
  "zip",
 ]

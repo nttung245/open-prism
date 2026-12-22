@@ -95,6 +95,9 @@ just start      # runs both and prints a sign-in link
   only labels and keys that your project already has.
 - **Outline**, next to **Files**, lists the chapters and sections in the order of the document,
   across included files. Click one to go to it; the heading you are working under is highlighted.
+- **Search the project** with Ctrl+Shift+F (Cmd+Shift+F on a Mac) or the magnifier next to
+  **Outline**. It finds text in every text file, open or not; click a result to go to it. It can
+  match case, whole words or a regular expression. Ctrl+F finds and replaces in the open file.
 
 ### Appearance
 
