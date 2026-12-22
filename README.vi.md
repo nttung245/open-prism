@@ -93,6 +93,10 @@ just start      # chạy cả hai và in ra link đăng nhập
   có trong project.
 - **Outline**, cạnh **Files**, liệt kê chương và mục theo đúng thứ tự trong tài liệu, kể cả ở các
   tệp được include. Bấm vào một mục để tới đó; mục bạn đang viết được tô sáng.
+- **Tìm trong toàn project** bằng Ctrl+Shift+F (Cmd+Shift+F trên Mac) hoặc nút kính lúp cạnh
+  **Outline**. Tìm trong mọi tệp văn bản, kể cả tệp chưa mở; bấm vào kết quả để tới đó. Có thể
+  phân biệt hoa thường, tìm nguyên từ hoặc dùng biểu thức chính quy. Ctrl+F tìm và thay thế
+  trong tệp đang mở.
 
 ### Giao diện
 

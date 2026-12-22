@@ -1,7 +1,12 @@
-import { SearchQuery } from "@codemirror/search";
+import { getSearchQuery, SearchQuery } from "@codemirror/search";
 import { EditorSelection, EditorState } from "@codemirror/state";
 import { describe, expect, it } from "vitest";
-import { countMatches, describeMatches, matchFrom } from "./search-panel";
+import {
+  countMatches,
+  describeMatches,
+  matchFrom,
+  searchPanel,
+} from "./search-panel";
 
 function stateWith(doc: string, anchor = 0, head = anchor) {
   return EditorState.create({
@@ -104,5 +109,17 @@ describe("describeMatches", () => {
     expect(describeMatches({ total: 1000, current: 7, more: true })).toBe(
       "7 of 1000+",
     );
+  });
+});
+
+describe("searchPanel", () => {
+  it("finds commands such as \\textbf, \\ref and \\newcommand", () => {
+    const doc = String.raw`\textbf{x} \ref{y} \newcommand`;
+    const state = EditorState.create({ doc, extensions: searchPanel });
+    const { literal } = getSearchQuery(state);
+    for (const command of ["\\textbf", "\\ref", "\\newcommand"])
+      expect(countMatches(state, query(command, { literal }))).toMatchObject({
+        total: 1,
+      });
   });
 });

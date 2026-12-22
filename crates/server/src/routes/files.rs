@@ -6,6 +6,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use openprism_core::files::{self, FileEntry, FileError, Precondition};
 use openprism_core::paths::RelPath;
+use openprism_core::search::{self, SearchOptions, SearchResults};
 use openprism_core::symbols::{self, ProjectSymbols};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -56,6 +57,19 @@ pub enum FileOperation {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchQuery {
+    /// The text to find.
+    q: String,
+    #[serde(default)]
+    case_sensitive: bool,
+    #[serde(default)]
+    whole_word: bool,
+    #[serde(default)]
+    regexp: bool,
+}
+
+#[derive(Debug, Deserialize)]
 pub struct UploadQuery {
     /// Target directory, relative to the project root; empty for the root.
     #[serde(default)]
@@ -72,6 +86,7 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/projects/{id}/tree", get(tree))
         .route("/projects/{id}/symbols", get(project_symbols))
+        .route("/projects/{id}/search", get(search_project))
         .route(
             "/projects/{id}/files/{*path}",
             get(read)
@@ -108,6 +123,24 @@ async fn project_symbols(
     Ok(Json(symbols))
 }
 
+/// Finds text in all text files of the project.
+async fn search_project(
+    State(state): State<AppState>,
+    ProjectAccess { id, .. }: ProjectAccess,
+    Query(query): Query<SearchQuery>,
+) -> Result<Json<SearchResults>, ApiError> {
+    projects::get(&state, &id).await?;
+    let root = state.paths.project_dir(&id);
+    let options = SearchOptions {
+        case_sensitive: query.case_sensitive,
+        whole_word: query.whole_word,
+        regexp: query.regexp,
+    };
+    let results =
+        tokio::task::spawn_blocking(move || search::search(&root, &query.q, options)).await??;
+    Ok(Json(results))
+}
+
 async fn read(
     State(state): State<AppState>,
     _access: ProjectAccess,
@@ -142,13 +175,7 @@ async fn read(
 
 /// Text formats the editor opens are served as UTF-8 text; everything else by extension.
 fn mime_for(rel: &RelPath) -> HeaderValue {
-    const TEXT: [&str; 22] = [
-        "tex", "ltx", "latex", "sty", "cls", "bib", "bst", "bbx", "cbx", "dtx", "ins", "txt", "md",
-        "tikz", "pgf", "def", "cfg", "clo", "fd", "lco", "csv", "dat",
-    ];
-    let extension = rel.extension().map(str::to_ascii_lowercase);
-    let is_text = extension.as_deref().is_none_or(|ext| TEXT.contains(&ext));
-    if is_text {
+    if files::is_text_path(rel) {
         return HeaderValue::from_static("text/plain; charset=utf-8");
     }
     let guess = mime_guess::from_path(rel.as_str()).first_or_octet_stream();

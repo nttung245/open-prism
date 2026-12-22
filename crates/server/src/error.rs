@@ -130,6 +130,16 @@ impl From<openprism_core::files::FileError> for ApiError {
     }
 }
 
+impl From<openprism_core::search::SearchError> for ApiError {
+    fn from(err: openprism_core::search::SearchError) -> Self {
+        use openprism_core::search::SearchError as E;
+        match err {
+            E::Pattern(reason) => Self::new(StatusCode::BAD_REQUEST, "invalid_pattern", reason),
+            E::File(err) => err.into(),
+        }
+    }
+}
+
 impl From<openprism_core::archive::ArchiveError> for ApiError {
     fn from(err: openprism_core::archive::ArchiveError) -> Self {
         use openprism_core::archive::ArchiveError as E;

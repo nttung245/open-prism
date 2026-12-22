@@ -72,6 +72,37 @@ pub enum Precondition {
     Absent,
 }
 
+/// Whether the editor opens the file as text. Keep in step with `fileKind` in the web app.
+pub fn is_text_path(rel: &RelPath) -> bool {
+    const TEXT: [&str; 23] = [
+        "tex",
+        "ltx",
+        "latex",
+        "sty",
+        "cls",
+        "bib",
+        "bst",
+        "bbx",
+        "cbx",
+        "dtx",
+        "ins",
+        "txt",
+        "md",
+        "tikz",
+        "pgf",
+        "def",
+        "cfg",
+        "clo",
+        "fd",
+        "lco",
+        "csv",
+        "dat",
+        "latexmkrc",
+    ];
+    rel.extension()
+        .is_none_or(|ext| TEXT.contains(&ext.to_ascii_lowercase().as_str()))
+}
+
 /// Content hash used as the file version: the first 128 bits of SHA-256, in hex.
 pub fn version_of(bytes: &[u8]) -> String {
     hex::encode(&Sha256::digest(bytes)[..16])

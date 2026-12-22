@@ -254,6 +254,54 @@ async fn symbols_follow_the_main_file() {
 }
 
 #[tokio::test]
+async fn search_covers_the_whole_project() {
+    let app = TestApp::new(Vec::new()).await;
+    let id = app.create_project("Search").await;
+    let uri = format!("/api/projects/{id}");
+    for (path, text) in [
+        ("main.tex", "\\input{ch/one}\nMô hình A, mô hình B\n"),
+        ("ch/one.tex", "\n  Các mô hình lớn\n"),
+    ] {
+        let write = TestApp::request(Method::PUT, &format!("{uri}/files/{path}"))
+            .body(Body::from(text))
+            .unwrap();
+        assert!(app.send(write).await.status.is_success());
+    }
+    let search = |query: &str| format!("{uri}/search?q={query}");
+    let reply = app
+        .call(Method::GET, &search("m%C3%B4%20h%C3%ACnh"), None)
+        .await;
+    assert_eq!(reply.status, StatusCode::OK);
+    assert_eq!(
+        reply.json(),
+        json!({
+            "files": [
+                { "path": "ch/one.tex", "matches": [
+                    { "line": 2, "column": 7, "length": 7,
+                      "before": "Các ", "text": "mô hình", "after": " lớn" },
+                ] },
+                { "path": "main.tex", "matches": [
+                    { "line": 2, "column": 1, "length": 7,
+                      "before": "", "text": "Mô hình", "after": " A, mô hình B" },
+                    { "line": 2, "column": 12, "length": 7,
+                      "before": "Mô hình A, ", "text": "mô hình", "after": " B" },
+                ] },
+            ],
+            "truncated": false,
+        })
+    );
+
+    let options = "M%C3%B4&caseSensitive=true&wholeWord=true&regexp=true";
+    let files = app.call(Method::GET, &search(options), None).await.json()["files"].clone();
+    assert_eq!(files.as_array().unwrap().len(), 1);
+
+    let broken = app.call(Method::GET, &search("(&regexp=true"), None).await;
+    assert_eq!(broken.status, StatusCode::BAD_REQUEST);
+    assert_eq!(broken.json()["error"]["code"], "invalid_pattern");
+    assert_eq!(broken.json()["error"]["message"], "unclosed group");
+}
+
+#[tokio::test]
 async fn files_are_versioned() {
     let app = TestApp::new(Vec::new()).await;
     let id = app.create_project("Files").await;
