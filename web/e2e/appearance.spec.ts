@@ -78,3 +78,39 @@ test("rename and delete a project through the in-app dialogs", async ({
     0,
   );
 });
+
+test("rename a project from its workspace header", async ({ page }) => {
+  const initialName = "Workspace draft";
+  const newName = "Báo cáo thực tập";
+  await page.goto(`/login?token=${ACCESS_TOKEN}`);
+  await expect(page.getByRole("heading", { name: "Open Prism" })).toBeVisible();
+  const created = await page.request.post("/api/projects", {
+    data: { name: initialName, template: "blank" },
+  });
+  expect(created.status()).toBe(201);
+  await page.reload();
+  await page.getByRole("link", { name: new RegExp(initialName) }).click();
+
+  const title = page.getByRole("button", { name: initialName, exact: true });
+  const rename = page.getByRole("dialog", { name: "Rename project" });
+  const field = rename.getByLabel("Project name");
+  await title.press("Enter");
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue(initialName);
+  await field.fill("   ");
+  await expect(rename.getByRole("button", { name: "Rename" })).toBeDisabled();
+  await field.press("Escape");
+  await expect(rename).toBeHidden();
+  await expect(title).toBeVisible();
+
+  await title.click();
+  await field.fill(`  ${newName}  `);
+  await field.press("Enter");
+  const heading = page.getByRole("heading", { name: newName, exact: true });
+  await expect(heading).toBeVisible();
+  await page.getByRole("button", { name: "Back" }).click();
+  await page.getByRole("link", { name: new RegExp(newName) }).click();
+  await expect(heading).toBeVisible();
+  await page.reload();
+  await expect(heading).toBeVisible();
+});
