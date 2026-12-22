@@ -57,6 +57,7 @@ import {
   latexCompletion,
 } from "@/lib/editor/latex-completion";
 import { searchPanel } from "@/lib/editor/search-panel";
+import { offsetOf, type Place, placeAt } from "@/lib/workspace/memory";
 
 /** Commands the editor triggers in the workspace. */
 export type EditorActions = {
@@ -313,6 +314,31 @@ function toCmDiagnostics(
   });
 }
 
+/** Room above the first text when scrolling back to it; CodeMirror's own default. */
+const TOP_MARGIN = 5;
+
+/** The first text on screen. */
+function topOf(view: EditorView): Place {
+  const pos = view.posAtCoords(
+    {
+      x: view.contentDOM.getBoundingClientRect().left + 1,
+      y: view.scrollDOM.getBoundingClientRect().top + TOP_MARGIN + 1,
+    },
+    false,
+  );
+  return placeAt(view.state, pos);
+}
+
+/** Back to the text that was at the top, or to the cursor of a file not shown before. */
+function scrollBack(state: EditorState, top: Place | undefined) {
+  return top
+    ? EditorView.scrollIntoView(offsetOf(state, top), {
+        y: "start",
+        yMargin: TOP_MARGIN,
+      })
+    : EditorView.scrollIntoView(state.selection.main.head, { y: "center" });
+}
+
 /**
  * The CodeMirror view. It shows the document state owned by the store and reports every
  * change through `onChange`; switching documents swaps the whole state, so each file keeps
@@ -325,7 +351,9 @@ export function CodeEditor({
   fontSize,
   getState,
   diagnostics,
+  tops,
   onChange,
+  onScroll,
   onView,
   handle,
 }: {
@@ -335,28 +363,45 @@ export function CodeEditor({
   fontSize: number;
   getState: (path: string) => EditorState | null;
   diagnostics: Diagnostic[];
+  /** The first text on screen in each file, kept up to date here. */
+  tops: Map<string, Place>;
   onChange: (path: string, state: EditorState) => void;
+  onScroll: () => void;
   onView: (view: EditorView | null) => void;
   handle?: Ref<CodeEditorHandle>;
 }) {
   const parent = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
-  const current = useRef({ path, onChange });
-  current.current = { path, onChange };
+  const current = useRef({ path, onChange, onScroll });
+  current.current = { path, onChange, onScroll };
+  /** The file in the view: `path`, once the effect below has swapped it in. */
+  const shown = useRef(path);
 
   // Create the view once.
   // biome-ignore lint/correctness/useExhaustiveDependencies: later states are swapped in below.
   useEffect(() => {
     const initial = getState(path);
     if (!parent.current || !initial) return;
+    shown.current = path;
     const editor = new EditorView({
       state: initial,
       parent: parent.current,
+      scrollTo: scrollBack(initial, tops.get(path)),
       dispatchTransactions(transactions, target) {
         target.update(transactions);
         current.current.onChange(current.current.path, target.state);
       },
     });
+    editor.scrollDOM.addEventListener(
+      "scroll",
+      () => {
+        // Hidden with its page: there is no first text.
+        if (editor.scrollDOM.clientHeight === 0) return;
+        tops.set(shown.current, topOf(editor));
+        current.current.onScroll();
+      },
+      { passive: true },
+    );
     view.current = editor;
     onView(editor);
     return () => {
@@ -378,8 +423,14 @@ export function CodeEditor({
   useEffect(() => {
     const editor = view.current;
     const latest = getState(path);
-    if (editor && latest && editor.state !== latest) {
+    if (!editor || !latest) return;
+    const renamed = editor.state === latest && shown.current !== path;
+    shown.current = path;
+    if (renamed) {
+      tops.set(path, topOf(editor));
+    } else if (editor.state !== latest) {
       editor.setState(latest);
+      editor.dispatch({ effects: scrollBack(latest, tops.get(path)) });
     }
   }, [path, revision, getState]);
 

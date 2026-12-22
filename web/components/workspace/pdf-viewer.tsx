@@ -29,6 +29,7 @@ import {
   type Point,
   type Rect,
 } from "@/lib/pdf/capture";
+import type { PdfPlace } from "@/lib/workspace/memory";
 import { PageDownload } from "./page-download";
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL(
@@ -85,6 +86,8 @@ export function PdfViewer({
   sourcePath,
   downloadName,
   highlight,
+  startAt,
+  onPlace,
   onInverseSearch,
   onCapture,
   onNotice,
@@ -95,6 +98,10 @@ export function PdfViewer({
   sourcePath?: string;
   downloadName: string;
   highlight: Highlight | null;
+  /** Where the reader was the last time; used for the first PDF shown. */
+  startAt: PdfPlace | null;
+  /** Called while the reader scrolls. */
+  onPlace: (place: PdfPlace) => void;
   /** A click on a page: 1-based page and point in PDF points. */
   onInverseSearch?: (page: number, x: number, y: number) => void;
   /** A region dragged on a page, rendered as a PNG: 1-based page, region in PDF points. */
@@ -116,6 +123,7 @@ export function PdfViewer({
   const [currentPage, setCurrentPage] = useState(1);
   const anchor = useRef<Anchor | null>(null);
   const loadedKey = useRef<string | null>(null);
+  const start = useRef(startAt);
   const shownHighlight = useRef<Highlight | null>(null);
   const layout = useRef({ sizes, scale });
   layout.current = { sizes, scale };
@@ -168,8 +176,13 @@ export function PdfViewer({
           ),
         );
         if (cancelled) return;
+        const from = loadedKey.current === null ? start.current : null;
         if (loadedKey.current === documentKey) {
           captureAnchor();
+        } else if (from?.document === documentKey) {
+          const page = Math.min(from.page, loaded.numPages);
+          anchor.current = { page: page - 1, ratio: from.ratio, offsetY: 0 };
+          setCurrentPage(page);
         } else {
           anchor.current = null;
           container.current?.scrollTo(0, 0);
@@ -380,7 +393,18 @@ export function PdfViewer({
 
   const onScroll = () => {
     const element = container.current;
-    if (!element || sizes.length === 0) return;
+    if (!element?.clientHeight || sizes.length === 0) return;
+    const tops = pageTops(sizes, scale);
+    let first = 0;
+    while (first + 1 < tops.length && tops[first + 1] <= element.scrollTop)
+      first += 1;
+    if (loadedKey.current !== null)
+      onPlace({
+        document: loadedKey.current,
+        page: first + 1,
+        ratio:
+          (element.scrollTop - tops[first]) / (sizes[first].height * scale),
+      });
     const pinned = jumped.current;
     if (
       pinned &&
@@ -391,7 +415,6 @@ export function PdfViewer({
       return;
     }
     jumped.current = null;
-    const tops = pageTops(sizes, scale);
     const middle = element.scrollTop + element.clientHeight / 2;
     let page = 0;
     while (page + 1 < tops.length && tops[page + 1] <= middle) page += 1;

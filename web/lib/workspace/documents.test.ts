@@ -220,6 +220,31 @@ describe("DocumentStore", () => {
     expect(store.getSnapshot().active).toBe("chapters/a.tex");
   });
 
+  it("opens the tabs of the last time with their cursors", async () => {
+    const { server, store } = setup();
+    server.put("ch/a.tex", "one\ntwo\nthree");
+    server.put("fig.png", "");
+    const tabs = [
+      { path: "ch/a.tex", cursor: { line: 2, column: 3 } },
+      { path: "fig.png", cursor: { line: 1, column: 1 } },
+      { path: "main.tex", cursor: { line: 9, column: 9 } },
+    ];
+    const restored = store.restore(tabs, "ch/a.tex");
+    expect(store.getSnapshot().active).toBe("ch/a.tex");
+    // Until the files are loaded, the tabs are what they were.
+    expect(store.tabs()).toEqual(tabs);
+    await restored;
+    expect(store.getState("ch/a.tex")?.selection.main.head).toBe(6);
+    expect(store.tabs()).toEqual([
+      tabs[0],
+      tabs[1],
+      // The file became shorter.
+      { path: "main.tex", cursor: { line: 1, column: 6 } },
+    ]);
+    expect(store.getSnapshot().docs.every((doc) => !doc.loading)).toBe(true);
+    expect(store.hasUnsavedChanges()).toBe(false);
+  });
+
   it("closes documents deleted on disk when they have no edits", async () => {
     const { server, store } = setup();
     await store.open("main.tex");

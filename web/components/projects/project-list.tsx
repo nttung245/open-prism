@@ -33,6 +33,7 @@ import { apiFetch, apiJson, errorMessage } from "@/lib/api/client";
 import type { ImportResponse } from "@/lib/api/types/ImportResponse";
 import type { JobView } from "@/lib/api/types/JobView";
 import type { Project } from "@/lib/api/types/Project";
+import { forgetWorkspace } from "@/lib/workspace/memory";
 import { ConvertFilesDialog } from "./convert-files-dialog";
 import { ImportPdfDialog } from "./import-pdf-dialog";
 import { JobList, showJob } from "./job-list";
@@ -119,7 +120,10 @@ export function ProjectList({
   const remove = useMutation({
     mutationFn: (id: string) =>
       apiFetch(`/api/projects/${id}`, { method: "DELETE" }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: PROJECTS_KEY }),
+    onSuccess: (_, id) => {
+      forgetWorkspace(id);
+      return queryClient.invalidateQueries({ queryKey: PROJECTS_KEY });
+    },
   });
 
   const onCreate = (event: SubmitEvent<HTMLFormElement>) => {

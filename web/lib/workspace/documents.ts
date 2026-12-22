@@ -15,6 +15,7 @@ import {
   fileUrl,
 } from "@/lib/api/client";
 import { type FileKind, fileKind, isWithin } from "@/lib/files/paths";
+import { offsetOf, type Place, placeAt } from "./memory";
 
 export type Conflict =
   /** The file changed on disk while there were unsaved edits. */
@@ -93,6 +94,8 @@ export function httpTransport(projectId: string): Transport {
 
 type Doc = DocStatus & {
   state: EditorState | null;
+  /** Where to put the cursor once the file is loaded. */
+  cursor: Place;
   savedDoc: Text | null;
   baseVersion: string | null;
   timer: ReturnType<typeof setTimeout> | null;
@@ -169,43 +172,79 @@ export class DocumentStore {
 
   /** Opens `path` (loading it if needed) and makes it the active document. */
   async open(path: string): Promise<void> {
-    if (!this.docs.has(path)) {
-      const doc: Doc = {
-        path,
-        kind: fileKind(path),
-        loading: true,
-        dirty: false,
-        saving: false,
-        error: null,
-        conflict: null,
-        revision: 0,
-        state: null,
-        savedDoc: null,
-        baseVersion: null,
-        timer: null,
-        inflight: null,
-        saveAgain: false,
-      };
-      this.docs.set(path, doc);
-      this.order.push(path);
-      this.active = path;
-      this.emit();
-      if (doc.kind === "text") {
-        try {
-          const file = await this.options.transport.read(path);
-          if (!file) throw new Error(`${path} does not exist`);
-          doc.state = this.options.createState(file.text);
-          doc.savedDoc = doc.state.doc;
-          doc.baseVersion = file.version;
-        } catch (error) {
-          doc.error = errorMessage(error);
-        }
-      }
-      doc.loading = false;
-      this.emit();
+    if (this.docs.has(path)) {
+      this.activate(path);
       return;
     }
+    const doc = this.add(path);
     this.activate(path);
+    await this.load(doc);
+  }
+
+  /** Opens several documents in this order, each with its cursor, and shows `active`. */
+  async restore(
+    tabs: ReadonlyArray<{ path: string; cursor: Place }>,
+    active: string,
+  ): Promise<void> {
+    const added = tabs
+      .filter((tab) => !this.docs.has(tab.path))
+      .map((tab) => this.add(tab.path, tab.cursor));
+    this.activate(active);
+    await Promise.all(added.map((doc) => this.load(doc)));
+  }
+
+  /** The open documents in the order of their tabs, with their cursors. */
+  tabs(): Array<{ path: string; cursor: Place }> {
+    return this.order.flatMap((path) => {
+      const doc = this.docs.get(path);
+      if (!doc) return [];
+      const cursor = doc.state
+        ? placeAt(doc.state, doc.state.selection.main.head)
+        : doc.cursor;
+      return [{ path, cursor }];
+    });
+  }
+
+  private add(path: string, cursor: Place = { line: 1, column: 1 }): Doc {
+    const doc: Doc = {
+      path,
+      kind: fileKind(path),
+      loading: true,
+      dirty: false,
+      saving: false,
+      error: null,
+      conflict: null,
+      revision: 0,
+      state: null,
+      cursor,
+      savedDoc: null,
+      baseVersion: null,
+      timer: null,
+      inflight: null,
+      saveAgain: false,
+    };
+    this.docs.set(path, doc);
+    this.order.push(path);
+    return doc;
+  }
+
+  private async load(doc: Doc): Promise<void> {
+    if (doc.kind === "text") {
+      try {
+        const file = await this.options.transport.read(doc.path);
+        if (!file) throw new Error(`${doc.path} does not exist`);
+        const state = this.options.createState(file.text);
+        doc.state = state.update({
+          selection: { anchor: offsetOf(state, doc.cursor) },
+        }).state;
+        doc.savedDoc = doc.state.doc;
+        doc.baseVersion = file.version;
+      } catch (error) {
+        doc.error = errorMessage(error);
+      }
+    }
+    doc.loading = false;
+    this.emit();
   }
 
   activate(path: string | null) {
