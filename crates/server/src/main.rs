@@ -136,6 +136,7 @@ async fn main() -> anyhow::Result<()> {
     // Background jobs stop with the app; a job cut short resumes at the next start.
     let jobs_stop = tokio_util::sync::CancellationToken::new();
     let scheduler = tokio::spawn(jobs::run(state.clone(), jobs_stop.clone()));
+    tokio::spawn(projects::expire_deleted(state.clone(), jobs_stop.clone()));
     tokio::spawn({
         let stop = jobs_stop.clone();
         async move {

@@ -100,6 +100,9 @@ just start      # chạy cả hai và in ra link đăng nhập
 - **Mở lại đúng chỗ đang làm.** Project mở lại với các tab cũ, vị trí con trỏ và vị trí cuộn trong
   từng tệp, và đúng chỗ đang xem trong PDF. Trình duyệt ghi nhớ những điều này, nên trình duyệt
   hoặc máy khác sẽ bắt đầu từ tệp chính.
+- **Khôi phục project đã xóa.** Project nằm trong **Recently deleted**, bên dưới danh sách project,
+  thêm 30 ngày cùng với tệp, lịch sử và các cuộc trò chuyện. Hết 30 ngày thì bị xóa hẳn. Bạn cũng có
+  thể xóa hẳn ngay tại đó để lấy lại dung lượng đĩa.
 
 ### Giao diện
 

@@ -376,7 +376,7 @@ async fn rejects_foreign_revisions_and_bad_paths() {
 }
 
 #[tokio::test]
-async fn deleting_a_project_deletes_its_history() {
+async fn deleting_a_project_for_good_deletes_its_history() {
     let app = TestApp::new(Vec::new()).await;
     let id = app.create_project("Paper").await;
     save(&app, &id, "Keep").await;
@@ -385,6 +385,11 @@ async fn deleting_a_project_deletes_its_history() {
 
     let reply = app
         .call(Method::DELETE, &format!("/api/projects/{id}"), None)
+        .await;
+    assert_eq!(reply.status, StatusCode::NO_CONTENT);
+    assert!(git_dir.is_dir());
+    let reply = app
+        .call(Method::DELETE, &format!("/api/projects/deleted/{id}"), None)
         .await;
     assert_eq!(reply.status, StatusCode::NO_CONTENT);
     assert!(!git_dir.exists());

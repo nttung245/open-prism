@@ -186,17 +186,151 @@ async fn project_lifecycle() {
         .await;
     assert_eq!(bad.status, StatusCode::BAD_REQUEST);
 
-    let project_dir = app.state.paths.project_dir(&id);
-    assert!(project_dir.join("main.tex").is_file());
+    assert!(app.state.paths.project_dir(&id).join("main.tex").is_file());
+}
+
+#[tokio::test]
+async fn a_deleted_project_comes_back_as_it_was() {
+    let app = TestApp::new(Vec::new()).await;
+    let other = app.create_project("Other").await;
+    let id = app.create_project("Luận văn").await;
+    let uri = format!("/api/projects/{id}");
+    let put = TestApp::request(Method::PUT, &format!("{uri}/files/chapters/one.tex"))
+        .body(Body::from("Chương một"))
+        .unwrap();
+    assert!(app.send(put).await.status.is_success());
+    let before = app.call(Method::GET, &uri, None).await.json();
+    let history = app
+        .call(Method::GET, &format!("{uri}/history"), None)
+        .await
+        .json();
+    let mut events = app.state.events.subscribe_app();
+
     assert_eq!(
         app.call(Method::DELETE, &uri, None).await.status,
         StatusCode::NO_CONTENT
     );
+    assert!(matches!(
+        events.try_recv().unwrap(),
+        crate::events::AppEvent::ProjectsChanged { .. }
+    ));
+    // Gone from the list, and deleting it again finds nothing.
+    let names = |reply: Reply| -> Vec<String> {
+        reply
+            .json()
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|project| project["name"].as_str().unwrap().to_owned())
+            .collect()
+    };
     assert_eq!(
-        app.call(Method::GET, &uri, None).await.status,
+        names(app.call(Method::GET, "/api/projects", None).await),
+        ["Other"]
+    );
+    assert_eq!(
+        app.call(Method::DELETE, &uri, None).await.status,
         StatusCode::NOT_FOUND
     );
-    assert!(!project_dir.exists());
+    let deleted = app.call(Method::GET, "/api/projects/deleted", None).await;
+    assert_eq!(deleted.status, StatusCode::OK);
+    let entry = &deleted.json()[0];
+    assert_eq!(entry["id"], id.as_str());
+    assert_eq!(entry["name"], "Luận văn");
+    assert_eq!(
+        entry["expiresAt"].as_i64().unwrap() - entry["deletedAt"].as_i64().unwrap(),
+        30 * 24 * 60 * 60 * 1000
+    );
+
+    let restore = |id: &str| format!("/api/projects/deleted/{id}/restore");
+    let restored = app.call(Method::POST, &restore(&id), None).await;
+    assert_eq!(restored.status, StatusCode::OK);
+    assert_eq!(restored.json(), before);
+    assert_eq!(
+        names(app.call(Method::GET, "/api/projects", None).await),
+        ["Luận văn", "Other"]
+    );
+    let file = app
+        .call(Method::GET, &format!("{uri}/files/chapters/one.tex"), None)
+        .await;
+    assert_eq!(file.body, "Chương một");
+    assert_eq!(
+        app.call(Method::GET, &format!("{uri}/history"), None)
+            .await
+            .json(),
+        history
+    );
+    assert_eq!(
+        app.call(Method::GET, "/api/projects/deleted", None)
+            .await
+            .json(),
+        json!([])
+    );
+    // Only a deleted project can be restored or deleted for good.
+    for id in [id.as_str(), other.as_str(), "nothing"] {
+        assert_eq!(
+            app.call(Method::POST, &restore(id), None).await.status,
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            app.call(Method::DELETE, &format!("/api/projects/deleted/{id}"), None)
+                .await
+                .status,
+            StatusCode::NOT_FOUND
+        );
+    }
+    assert!(app.state.paths.project_dir(&other).is_dir());
+}
+
+#[tokio::test]
+async fn deleted_projects_go_for_good_when_asked_or_when_their_time_is_over() {
+    let app = TestApp::new(Vec::new()).await;
+    let mut ids = Vec::new();
+    for name in ["Kept", "Asked", "Old", "Recent"] {
+        ids.push(app.create_project(name).await);
+    }
+    let [kept, asked, old, recent] = ids.try_into().unwrap();
+    for id in [&asked, &old, &recent] {
+        let uri = format!("/api/projects/{id}");
+        assert_eq!(
+            app.call(Method::DELETE, &uri, None).await.status,
+            StatusCode::NO_CONTENT
+        );
+        assert!(app.state.paths.project_dir(id).join("main.tex").is_file());
+    }
+    let reply = app
+        .call(
+            Method::DELETE,
+            &format!("/api/projects/deleted/{asked}"),
+            None,
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::NO_CONTENT);
+    assert!(!app.state.paths.project_dir(&asked).exists());
+
+    let now = crate::db::now_ms();
+    let limit = now - crate::projects::KEEP_DELETED_MS;
+    for (id, deleted_at) in [(&old, limit - 1), (&recent, limit + 60_000)] {
+        sqlx::query("UPDATE projects SET deleted_at = ? WHERE id = ?")
+            .bind(deleted_at)
+            .bind(id)
+            .execute(&app.state.db)
+            .await
+            .unwrap();
+    }
+    // The upkeep task looks as soon as it starts.
+    let stop = tokio_util::sync::CancellationToken::new();
+    stop.cancel();
+    crate::projects::expire_deleted(app.state.clone(), stop).await;
+    assert!(!app.state.paths.project_dir(&old).exists());
+    assert!(app.state.paths.project_dir(&recent).is_dir());
+    assert!(app.state.paths.project_dir(&kept).is_dir());
+    let deleted = app
+        .call(Method::GET, "/api/projects/deleted", None)
+        .await
+        .json();
+    assert_eq!(deleted.as_array().unwrap().len(), 1);
+    assert_eq!(deleted[0]["id"], recent.as_str());
 }
 
 #[tokio::test]

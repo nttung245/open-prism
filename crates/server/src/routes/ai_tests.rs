@@ -1149,7 +1149,7 @@ async fn images_are_served_only_from_their_conversation_and_go_with_it() {
             .exists()
     );
 
-    // Deleting the project deletes the images of all its conversations.
+    // Deleting the project for good deletes the images of all its conversations.
     script(&server, vec![sse(&[text_chunk("Ok."), finish("stop")])]).await;
     app.call(
         Method::POST,
@@ -1160,6 +1160,15 @@ async fn images_are_served_only_from_their_conversation_and_go_with_it() {
     assert!(app.state.paths.attachments_dir(&project_id).exists());
     let (status, _) = app
         .call(Method::DELETE, &format!("/api/projects/{project_id}"), None)
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert!(app.state.paths.attachments_dir(&project_id).exists());
+    let (status, _) = app
+        .call(
+            Method::DELETE,
+            &format!("/api/projects/deleted/{project_id}"),
+            None,
+        )
         .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     assert!(!app.state.paths.attachments_dir(&project_id).exists());

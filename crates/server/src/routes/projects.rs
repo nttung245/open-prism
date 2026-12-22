@@ -1,8 +1,8 @@
 use axum::body::Body;
-use axum::extract::{DefaultBodyLimit, Multipart, Query, State};
+use axum::extract::{DefaultBodyLimit, Multipart, Path, Query, State};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use openprism_core::archive::{ImportLimits, export_7z, export_zip, import_zip};
 use serde::{Deserialize, Serialize};
@@ -11,8 +11,8 @@ use ts_rs::TS;
 
 use crate::auth::CurrentUser;
 use crate::error::ApiError;
-use crate::members::{Action, ProjectAccess};
-use crate::projects::{self, CreateProjectRequest, Project, UpdateProjectRequest};
+use crate::members::{self, Action, ProjectAccess};
+use crate::projects::{self, CreateProjectRequest, DeletedProject, Project, UpdateProjectRequest};
 use crate::state::AppState;
 
 /// Largest ZIP accepted by `POST /projects/import`.
@@ -41,6 +41,10 @@ pub fn routes() -> Router<AppState> {
             "/projects/import",
             post(import).layer(DefaultBodyLimit::max(MAX_IMPORT_BYTES)),
         )
+        // Project ids are UUIDs, so none is `deleted`.
+        .route("/projects/deleted", get(list_deleted))
+        .route("/projects/deleted/{id}", delete(purge))
+        .route("/projects/deleted/{id}/restore", post(restore))
         .route("/projects/{id}", get(show).patch(update).delete(remove))
         .route("/projects/{id}/export", get(export))
 }
@@ -79,12 +83,42 @@ async fn update(
     Ok(Json(projects::update(&state, &access.id, request).await?))
 }
 
+/// The project can be restored for 30 days.
 async fn remove(
     State(state): State<AppState>,
     access: ProjectAccess,
 ) -> Result<StatusCode, ApiError> {
     access.require(Action::Own)?;
     projects::delete(&state, &access.id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn list_deleted(
+    State(state): State<AppState>,
+    CurrentUser(principal): CurrentUser,
+) -> Result<Json<Vec<DeletedProject>>, ApiError> {
+    Ok(Json(
+        projects::list_deleted(&state, principal.user_id()).await?,
+    ))
+}
+
+async fn restore(
+    State(state): State<AppState>,
+    CurrentUser(principal): CurrentUser,
+    Path(id): Path<String>,
+) -> Result<Json<Project>, ApiError> {
+    members::authorize_deleted(&state, &principal, &id).await?;
+    Ok(Json(projects::restore(&state, &id).await?))
+}
+
+/// Deletes a deleted project for good.
+async fn purge(
+    State(state): State<AppState>,
+    CurrentUser(principal): CurrentUser,
+    Path(id): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    members::authorize_deleted(&state, &principal, &id).await?;
+    projects::purge(&state, &id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

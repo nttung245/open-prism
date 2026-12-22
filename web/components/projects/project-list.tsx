@@ -30,22 +30,25 @@ import {
   MenuSeparator,
 } from "@/components/ui/menu";
 import { apiFetch, apiJson, errorMessage } from "@/lib/api/client";
+import type { DeletedProject } from "@/lib/api/types/DeletedProject";
 import type { ImportResponse } from "@/lib/api/types/ImportResponse";
 import type { JobView } from "@/lib/api/types/JobView";
 import type { Project } from "@/lib/api/types/Project";
-import { forgetWorkspace } from "@/lib/workspace/memory";
+import { PROJECTS_KEY } from "@/lib/projects";
+import { formatRelative } from "@/lib/time";
 import { ConvertFilesDialog } from "./convert-files-dialog";
+import { DeletedProjects, useRestoreProject } from "./deleted-projects";
 import { ImportPdfDialog } from "./import-pdf-dialog";
 import { JobList, showJob } from "./job-list";
 import { ProjectMembersDialog, useServerMode } from "./members-dialog";
 
-const PROJECTS_KEY = ["projects"] as const;
-
 export function ProjectList({
   initial,
+  initialDeleted,
   initialJobs,
 }: {
   initial: Project[];
+  initialDeleted: DeletedProject[];
   initialJobs: JobView[];
 }) {
   const router = useRouter();
@@ -54,6 +57,11 @@ export function ProjectList({
     queryKey: PROJECTS_KEY,
     queryFn: () => apiJson<Project[]>("/api/projects"),
     initialData: initial,
+  });
+  const deleted = useQuery({
+    queryKey: [...PROJECTS_KEY, "deleted"],
+    queryFn: () => apiJson<DeletedProject[]>("/api/projects/deleted"),
+    initialData: initialDeleted,
   });
   const [name, setName] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
@@ -117,14 +125,16 @@ export function ProjectList({
     onSuccess: () => queryClient.invalidateQueries({ queryKey: PROJECTS_KEY }),
   });
 
+  const restore = useRestoreProject();
   const remove = useMutation({
     mutationFn: (id: string) =>
       apiFetch(`/api/projects/${id}`, { method: "DELETE" }),
-    onSuccess: (_, id) => {
-      forgetWorkspace(id);
-      return queryClient.invalidateQueries({ queryKey: PROJECTS_KEY });
-    },
+    onMutate: () => restore.reset(),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: PROJECTS_KEY }),
   });
+  /** The project just deleted, while it can be restored. */
+  const undoable =
+    remove.isSuccess && deleted.data.find(({ id }) => id === remove.variables);
 
   const onCreate = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -133,7 +143,11 @@ export function ProjectList({
   };
 
   const error =
-    create.error ?? importFile.error ?? rename.error ?? remove.error;
+    create.error ??
+    importFile.error ??
+    rename.error ??
+    remove.error ??
+    restore.error;
   const busy = create.isPending || importFile.isPending;
   const importing = importFile.isPending ? importFile.variables.format : null;
 
@@ -244,6 +258,21 @@ export function ProjectList({
         </p>
       )}
       {notice && <p className="px-1 text-sm text-warning">{notice}</p>}
+      {undoable && (
+        <output className="flex items-center gap-3 rounded-2xl bg-card py-2 pr-2 pl-4 text-sm shadow-card">
+          <span className="min-w-0 flex-1 truncate">
+            “{undoable.name}” was deleted.
+          </span>
+          <Button
+            size="sm"
+            variant="tinted"
+            disabled={restore.isPending}
+            onClick={() => restore.mutate(undoable.id)}
+          >
+            Undo
+          </Button>
+        </output>
+      )}
 
       <JobList
         initial={initialJobs}
@@ -281,7 +310,7 @@ export function ProjectList({
                 key={project.id}
                 className="group flex items-center gap-3 py-2.5 pr-2.5 pl-4 transition-colors first:rounded-t-2xl last:rounded-b-2xl hover:bg-fill/50"
               >
-                <RowIcon className="bg-accent/12 text-accent">
+                <RowIcon className="bg-accent/12 text-accent!">
                   <FileText />
                 </RowIcon>
                 <Link
@@ -353,8 +382,7 @@ export function ProjectList({
                     onSelect={async () => {
                       const ok = await confirmAction({
                         title: `Delete “${project.name}”?`,
-                        message:
-                          "All its files are deleted. This cannot be undone.",
+                        message: `${server ? "Its members can no longer open it. " : ""}You can restore it from Recently deleted for 30 days.`,
                         confirmLabel: "Delete",
                         destructive: true,
                       });
@@ -369,25 +397,7 @@ export function ProjectList({
           </Group>
         )}
       </div>
+      <DeletedProjects projects={deleted.data} />
     </section>
   );
-}
-
-const RELATIVE = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
-
-export function formatRelative(ms: number): string {
-  const seconds = Math.round((ms - Date.now()) / 1000);
-  const units: Array<[Intl.RelativeTimeFormatUnit, number]> = [
-    ["year", 31_536_000],
-    ["month", 2_592_000],
-    ["day", 86_400],
-    ["hour", 3_600],
-    ["minute", 60],
-  ];
-  for (const [unit, size] of units) {
-    if (Math.abs(seconds) >= size) {
-      return RELATIVE.format(Math.round(seconds / size), unit);
-    }
-  }
-  return "just now";
 }
