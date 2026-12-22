@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { UserMenu } from "@/components/account/user-menu";
 import { ProjectList } from "@/components/projects/project-list";
 import { apiGet } from "@/lib/api/server";
+import type { DeletedProject } from "@/lib/api/types/DeletedProject";
 import type { JobView } from "@/lib/api/types/JobView";
 import type { Project } from "@/lib/api/types/Project";
 import { ApiStatus } from "./api-status";
@@ -47,9 +48,16 @@ export default function Home() {
 }
 
 async function Projects() {
-  const [projects, jobs] = await Promise.all([
+  const [projects, deleted, jobs] = await Promise.all([
     apiGet<Project[]>("/api/projects"),
+    apiGet<DeletedProject[]>("/api/projects/deleted"),
     apiGet<JobView[]>("/api/jobs"),
   ]);
-  return <ProjectList initial={projects} initialJobs={jobs} />;
+  return (
+    <ProjectList
+      initial={projects}
+      initialDeleted={deleted}
+      initialJobs={jobs}
+    />
+  );
 }

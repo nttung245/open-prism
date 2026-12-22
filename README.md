@@ -101,6 +101,9 @@ just start      # runs both and prints a sign-in link
 - **Pick up where you left off.** A project opens again with the same tabs, the cursor and scroll
   position in each file, and the same place in the PDF. Your browser remembers this, so another
   browser or computer starts at the main file.
+- **Restore a deleted project.** For 30 days it waits under **Recently deleted**, below the project
+  list, with its files, history and conversations. After that it is deleted for good. You can also
+  delete it for good there at once, which frees its disk space.
 
 ### Appearance
 

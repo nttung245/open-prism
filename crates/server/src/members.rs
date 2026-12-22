@@ -82,6 +82,17 @@ pub async fn role_of(
     Ok(role.as_deref().and_then(ProjectRole::parse))
 }
 
+/// The ids of everyone in a project.
+pub async fn people_of(
+    db: impl SqliteExecutor<'_>,
+    project_id: &str,
+) -> Result<Vec<String>, sqlx::Error> {
+    sqlx::query_scalar("SELECT user_id FROM project_members WHERE project_id = ?")
+        .bind(project_id)
+        .fetch_all(db)
+        .await
+}
+
 /// Adds `user_id` to a project with `role`.
 pub async fn add(
     db: impl SqliteExecutor<'_>,
@@ -104,13 +115,21 @@ pub async fn add(
 
 /// The role `principal` has in a project (`None` for [`Principal::Local`], who may do
 /// everything), or the error to answer: 404 to people outside the project, as if it did not
-/// exist; 403 when their role is too low for `action`.
+/// exist, and to everyone once it is deleted; 403 when their role is too low for `action`.
 pub async fn authorize(
     state: &AppState,
     principal: &Principal,
     project_id: &str,
     action: Action,
 ) -> Result<Option<ProjectRole>, ApiError> {
+    let deleted: Option<bool> =
+        sqlx::query_scalar("SELECT deleted_at IS NOT NULL FROM projects WHERE id = ?")
+            .bind(project_id)
+            .fetch_optional(&state.db)
+            .await?;
+    if deleted == Some(true) {
+        return Err(ApiError::not_found("no such project"));
+    }
     let Some(user) = principal.user() else {
         return Ok(None);
     };
@@ -128,6 +147,24 @@ pub async fn authorize(
         ));
     }
     Ok(Some(role))
+}
+
+/// Whether `principal` may restore a deleted project or delete it for good: its owner may. To
+/// anyone else it does not exist (404).
+pub async fn authorize_deleted(
+    state: &AppState,
+    principal: &Principal,
+    project_id: &str,
+) -> Result<(), ApiError> {
+    let allowed = match principal.user() {
+        None => true,
+        Some(user) => role_of(&state.db, project_id, &user.id).await? == Some(ProjectRole::Owner),
+    };
+    if allowed {
+        Ok(())
+    } else {
+        Err(ApiError::not_found("no such deleted project"))
+    }
 }
 
 /// Extractor for every route with the project id in its path (`/projects/{id}/…`): the request

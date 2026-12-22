@@ -79,6 +79,81 @@ test("rename and delete a project through the in-app dialogs", async ({
   );
 });
 
+test("restore a deleted project, or delete it for good", async ({ page }) => {
+  await page.goto(`/login?token=${ACCESS_TOKEN}`);
+  await expect(page.getByRole("heading", { name: "Open Prism" })).toBeVisible();
+  const name = `Thesis ${Date.now()}`;
+  const created = await page.request.post("/api/projects", {
+    data: { name, template: "blank" },
+  });
+  const { id } = await created.json();
+  for (const path of ["one.tex", "two.tex"])
+    await page.request.put(`/api/projects/${id}/files/${path}`, {
+      data: `In ${path}`,
+      headers: { "content-type": "text/plain" },
+    });
+  // A second tab, to come back to.
+  await page.goto(`/project/${id}`);
+  const files = page.getByRole("navigation", { name: "Project files" });
+  await files.getByTitle("two.tex", { exact: true }).click();
+  await expect(page.getByText("In two.tex")).toBeVisible();
+  await page.goto("/");
+
+  const link = page.getByRole("link", { name });
+  const remove = async () => {
+    await page
+      .getByRole("button", { name: `More actions for ${name}` })
+      .click();
+    await page.getByRole("menuitem", { name: "Delete…" }).click();
+    const dialog = page.getByRole("dialog", { name: `Delete “${name}”?` });
+    await expect(dialog).toContainText("for 30 days");
+    await dialog.getByRole("button", { name: "Delete" }).click();
+    await expect(link).toHaveCount(0);
+  };
+
+  // Undo, right after deleting.
+  await remove();
+  const undo = page.getByRole("button", { name: "Undo" });
+  await undo.click();
+  await expect(link).toBeVisible();
+  await expect(undo).toHaveCount(0);
+
+  // Later, from the deleted projects: it opens as it was left.
+  await remove();
+  await page.reload();
+  await expect(undo).toHaveCount(0);
+  await page.goto(`/project/${id}`);
+  await expect(page.getByText("This page could not be found.")).toBeVisible();
+  const gone = await page.request.get(`/api/projects/${id}/files/one.tex`);
+  expect(gone.status()).toBe(404);
+  await page.goto("/");
+  await page.getByRole("button", { name: /Recently deleted/ }).click();
+  const deleted = page.getByRole("dialog", { name: "Recently deleted" });
+  const row = deleted.getByRole("listitem").filter({ hasText: name });
+  await expect(row).toContainText("30 days left");
+  await row.getByRole("button", { name: `Restore ${name}` }).click();
+  await expect(row).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(deleted).toBeHidden();
+  await link.click();
+  await expect(page.getByRole("tab")).toHaveText(["main.tex", "two.tex"]);
+  await expect(page.getByText("In two.tex")).toBeVisible();
+
+  // For good.
+  await page.goto("/");
+  await remove();
+  await page.getByRole("button", { name: /Recently deleted/ }).click();
+  await row.getByRole("button", { name: `Delete ${name} for good` }).click();
+  const sure = page.getByRole("dialog", { name: `Delete “${name}” for good?` });
+  await expect(sure.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await sure.getByRole("button", { name: "Delete" }).click();
+  await expect(row).toHaveCount(0);
+  const again = await page.request.post(`/api/projects/deleted/${id}/restore`);
+  expect(again.status()).toBe(404);
+  await page.keyboard.press("Escape");
+  await expect(undo).toHaveCount(0);
+});
+
 test("rename a project from its workspace header", async ({ page }) => {
   const initialName = "Workspace draft";
   const newName = "Báo cáo thực tập";

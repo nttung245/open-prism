@@ -13,6 +13,7 @@ use crate::db::now_ms;
 use crate::error::ApiError;
 use crate::links;
 use crate::members::{self, ProjectRole};
+use crate::projects;
 use crate::routes::auth::check_display_name;
 use crate::routes::members::{MemberView, announce, members_of, set_owner};
 use crate::state::AppState;
@@ -296,7 +297,7 @@ async fn projects_of(
     let rows = sqlx::query(
         "SELECT p.id, p.name, p.updated_at, m.role
          FROM project_members m JOIN projects p ON p.id = m.project_id
-         WHERE m.user_id = ?
+         WHERE m.user_id = ? AND p.deleted_at IS NULL
          ORDER BY p.updated_at DESC",
     )
     .bind(&id)
@@ -334,6 +335,7 @@ async fn hand_over(
             "this account does not own that project",
         ));
     }
+    projects::get(&state, &project_id).await?;
     if !owner.disabled {
         return Err(ApiError::conflict(
             "owner_active",

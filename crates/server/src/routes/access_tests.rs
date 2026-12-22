@@ -422,6 +422,97 @@ async fn roles_decide_who_configures_and_who_deletes() {
 }
 
 #[tokio::test]
+async fn a_deleted_project_is_gone_until_its_owner_restores_it() {
+    let (app, state) = server().await;
+    account(&state, "lan", UserRole::User, "lan's own password").await;
+    let minh = account(&state, "minh", UserRole::User, "minh's own password").await;
+    account(&state, "boss", UserRole::Admin, "the admin password").await;
+    let lan = sign_in(&app, "lan", "lan's own password").await;
+    let minh_cookie = sign_in(&app, "minh", "minh's own password").await;
+    let boss = sign_in(&app, "boss", "the admin password").await;
+    let created = call(
+        &app,
+        post(
+            "/api/projects",
+            Some(&lan),
+            serde_json::json!({ "name": "Paper", "template": "article" }),
+        ),
+    )
+    .await;
+    let id = created.json["id"].as_str().unwrap().to_owned();
+    members::add(&state.db, &id, &minh.id, ProjectRole::Manager, 0)
+        .await
+        .unwrap();
+    let mut threads = Vec::new();
+    for cookie in [&lan, &minh_cookie] {
+        let thread = call(
+            &app,
+            post(
+                "/api/ai/threads",
+                Some(cookie),
+                serde_json::json!({ "projectId": id }),
+            ),
+        )
+        .await;
+        threads.push(thread.json["id"].as_str().unwrap().to_owned());
+    }
+    let project = format!("/api/projects/{id}");
+    let removed = call(&app, request(&Method::DELETE, &project, None, &lan)).await;
+    assert_eq!(removed.status, StatusCode::NO_CONTENT);
+
+    // Nobody reaches it, not even its owner or a script with the access token.
+    for (who, cookie, thread) in [
+        ("lan", Some(&lan), &threads[0]),
+        ("minh", Some(&minh_cookie), &threads[1]),
+        ("script", None, &threads[0]),
+    ] {
+        for (pattern, method, path, body) in routes(&id, thread) {
+            let mut request = request(&method, &path, body.as_ref(), cookie.map_or("", |c| c));
+            if cookie.is_none() {
+                request.headers_mut().remove(header::COOKIE);
+                request.headers_mut().insert(
+                    header::AUTHORIZATION,
+                    format!("Bearer {}", super::accounts_tests::TOKEN)
+                        .parse()
+                        .unwrap(),
+                );
+            }
+            let reply = call(&app, request).await;
+            assert_eq!(
+                reply.status,
+                StatusCode::NOT_FOUND,
+                "{who} {method} {pattern}: {}",
+                reply.json
+            );
+        }
+    }
+
+    // Only the owner sees it among the deleted ones, restores it or deletes it for good.
+    let deleted = format!("/api/projects/deleted/{id}");
+    let restore = format!("{deleted}/restore");
+    for cookie in [&minh_cookie, &boss] {
+        let list = call(&app, get("/api/projects/deleted", Some(cookie))).await;
+        assert_eq!(list.json, serde_json::json!([]));
+        for (method, path) in [(Method::POST, &restore), (Method::DELETE, &deleted)] {
+            let denied = call(&app, request(&method, path, None, cookie)).await;
+            assert_eq!(denied.status, StatusCode::NOT_FOUND, "{method} {path}");
+        }
+    }
+    let list = call(&app, get("/api/projects/deleted", Some(&lan))).await;
+    assert_eq!(list.json[0]["name"], "Paper");
+    let restored = call(&app, request(&Method::POST, &restore, None, &lan)).await;
+    assert_eq!(restored.status, StatusCode::OK, "{}", restored.json);
+
+    // Its people have it back, with their roles.
+    let shown = call(&app, get(&project, Some(&minh_cookie))).await;
+    assert_eq!(shown.status, StatusCode::OK);
+    assert_eq!(
+        members::role_of(&state.db, &id, &minh.id).await.unwrap(),
+        Some(ProjectRole::Manager)
+    );
+}
+
+#[tokio::test]
 async fn whoever_creates_or_imports_a_project_owns_it() {
     let (app, state) = server().await;
     let lan = account(&state, "lan", UserRole::User, "lan's own password").await;

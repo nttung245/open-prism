@@ -1,6 +1,7 @@
 //! Project metadata (SQLite) together with the project directories on disk.
 
 use std::path::Path;
+use std::time::Duration;
 
 use openprism_core::compile::ProjectEngine;
 use openprism_core::history::SnapshotKind;
@@ -8,12 +9,15 @@ use openprism_core::paths::RelPath;
 use serde::{Deserialize, Serialize};
 use sqlx::Row;
 use sqlx::sqlite::SqliteRow;
+use tokio_util::sync::CancellationToken;
 use ts_rs::TS;
 use uuid::Uuid;
 
 use crate::db::now_ms;
 use crate::error::ApiError;
+use crate::events::AppEvent;
 use crate::history;
+use crate::members;
 use crate::state::AppState;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -28,6 +32,19 @@ pub struct Project {
     /// Unix time in milliseconds.
     pub created_at: i64,
     pub updated_at: i64,
+}
+
+/// A deleted project. Its owner can restore it until `expires_at`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct DeletedProject {
+    pub id: String,
+    pub name: String,
+    /// Unix time in milliseconds.
+    pub deleted_at: i64,
+    /// From then on it is deleted for good.
+    pub expires_at: i64,
 }
 
 #[derive(Debug, Clone, Copy, Default, Deserialize, TS)]
@@ -64,6 +81,10 @@ pub struct UpdateProjectRequest {
 
 const MAX_NAME_LEN: usize = 200;
 const DEFAULT_MAIN_FILE: &str = "main.tex";
+/// How long a deleted project can be restored.
+pub const KEEP_DELETED_MS: i64 = 30 * 24 * 60 * 60 * 1000;
+/// How often projects past that time are looked for.
+const EXPIRY_INTERVAL: Duration = Duration::from_secs(60 * 60);
 
 pub fn validate_name(name: &str) -> Result<String, ApiError> {
     let name = name.trim();
@@ -97,18 +118,19 @@ fn from_row(row: &SqliteRow) -> Result<Project, sqlx::Error> {
     })
 }
 
-/// Every project, or with `user_id` (server mode) only those the user is a member of.
+/// Every project, or with `user_id` (server mode) only those the user is a member of. Deleted
+/// ones are in [`list_deleted`].
 pub async fn list(state: &AppState, user_id: Option<&str>) -> Result<Vec<Project>, ApiError> {
     let rows = match user_id {
         None => {
-            sqlx::query("SELECT * FROM projects ORDER BY updated_at DESC")
+            sqlx::query("SELECT * FROM projects WHERE deleted_at IS NULL ORDER BY updated_at DESC")
                 .fetch_all(&state.db)
                 .await?
         }
         Some(user_id) => {
             sqlx::query(
                 "SELECT p.* FROM projects p JOIN project_members m ON m.project_id = p.id
-                 WHERE m.user_id = ? ORDER BY p.updated_at DESC",
+                 WHERE m.user_id = ? AND p.deleted_at IS NULL ORDER BY p.updated_at DESC",
             )
             .bind(user_id)
             .fetch_all(&state.db)
@@ -118,9 +140,10 @@ pub async fn list(state: &AppState, user_id: Option<&str>) -> Result<Vec<Project
     Ok(rows.iter().map(from_row).collect::<Result<_, _>>()?)
 }
 
+/// A project that is not deleted.
 pub async fn get(state: &AppState, id: &str) -> Result<Project, ApiError> {
     validate_id(id)?;
-    let row = sqlx::query("SELECT * FROM projects WHERE id = ?")
+    let row = sqlx::query("SELECT * FROM projects WHERE id = ? AND deleted_at IS NULL")
         .bind(id)
         .fetch_optional(&state.db)
         .await?
@@ -268,13 +291,125 @@ pub async fn touch(state: &AppState, id: &str) -> Result<(), ApiError> {
     Ok(())
 }
 
+/// Deletes a project so that it can be restored: to everything but [`list_deleted`],
+/// [`restore`] and [`purge`] it no longer exists, while its data stays where it is.
 pub async fn delete(state: &AppState, id: &str) -> Result<(), ApiError> {
-    get(state, id).await?;
+    validate_id(id)?;
+    let deleted =
+        sqlx::query("UPDATE projects SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL")
+            .bind(now_ms())
+            .bind(id)
+            .execute(&state.db)
+            .await?;
+    if deleted.rows_affected() == 0 {
+        return Err(ApiError::not_found("no such project"));
+    }
     state.compiler.cancel(id);
-    sqlx::query("DELETE FROM projects WHERE id = ?")
+    announce(state, members::people_of(&state.db, id).await?);
+    Ok(())
+}
+
+/// The deleted projects, or with `user_id` (server mode) only those the user owns; the last
+/// deleted first.
+pub async fn list_deleted(
+    state: &AppState,
+    user_id: Option<&str>,
+) -> Result<Vec<DeletedProject>, ApiError> {
+    let rows = sqlx::query(
+        "SELECT id, name, deleted_at FROM projects
+         WHERE deleted_at IS NOT NULL
+           AND (?1 IS NULL OR id IN
+                (SELECT project_id FROM project_members WHERE user_id = ?1 AND role = 'owner'))
+         ORDER BY deleted_at DESC",
+    )
+    .bind(user_id)
+    .fetch_all(&state.db)
+    .await?;
+    Ok(rows
+        .iter()
+        .map(|row| {
+            let deleted_at: i64 = row.try_get("deleted_at")?;
+            Ok(DeletedProject {
+                id: row.try_get("id")?,
+                name: row.try_get("name")?,
+                deleted_at,
+                expires_at: deleted_at + KEEP_DELETED_MS,
+            })
+        })
+        .collect::<Result<_, sqlx::Error>>()?)
+}
+
+fn not_deleted() -> ApiError {
+    ApiError::not_found("no such deleted project")
+}
+
+/// Brings a deleted project back as it was, with its people.
+pub async fn restore(state: &AppState, id: &str) -> Result<Project, ApiError> {
+    let restored = sqlx::query(
+        "UPDATE projects SET deleted_at = NULL WHERE id = ? AND deleted_at IS NOT NULL",
+    )
+    .bind(id)
+    .execute(&state.db)
+    .await?;
+    if restored.rows_affected() == 0 {
+        return Err(not_deleted());
+    }
+    announce(state, members::people_of(&state.db, id).await?);
+    get(state, id).await
+}
+
+/// Deletes a deleted project for good, with all its data.
+pub async fn purge(state: &AppState, id: &str) -> Result<(), ApiError> {
+    let people = members::people_of(&state.db, id).await?;
+    // One statement, so a project being restored at the same time keeps its data.
+    let purged = sqlx::query("DELETE FROM projects WHERE id = ? AND deleted_at IS NOT NULL")
         .bind(id)
         .execute(&state.db)
         .await?;
+    if purged.rows_affected() == 0 {
+        return Err(not_deleted());
+    }
+    remove_data(state, id).await;
+    announce(state, people);
+    Ok(())
+}
+
+/// Deletes for good the projects deleted at `before` or earlier; returns how many.
+pub async fn purge_deleted_before(state: &AppState, before: i64) -> Result<usize, sqlx::Error> {
+    let ids: Vec<String> =
+        sqlx::query_scalar("DELETE FROM projects WHERE deleted_at <= ? RETURNING id")
+            .bind(before)
+            .fetch_all(&state.db)
+            .await?;
+    for id in &ids {
+        remove_data(state, id).await;
+    }
+    Ok(ids.len())
+}
+
+/// Deletes for good, until `shutdown`, the projects whose time to be restored is over.
+pub async fn expire_deleted(state: AppState, shutdown: CancellationToken) {
+    loop {
+        match purge_deleted_before(&state, now_ms() - KEEP_DELETED_MS).await {
+            Ok(0) => {}
+            Ok(count) => tracing::info!(count, "projects deleted 30 days ago are gone for good"),
+            Err(err) => tracing::warn!(%err, "cannot delete old projects for good"),
+        }
+        tokio::select! {
+            () = shutdown.cancelled() => return,
+            () = tokio::time::sleep(EXPIRY_INTERVAL) => {}
+        }
+    }
+}
+
+/// Tells the open project lists of `users` (in single-user mode, every one) to reload.
+fn announce(state: &AppState, users: Vec<String>) {
+    state
+        .events
+        .publish_app(AppEvent::ProjectsChanged { users });
+}
+
+async fn remove_data(state: &AppState, id: &str) {
     for dir in [
         state.paths.project_dir(id),
         state.paths.build_dir(id),
@@ -288,7 +423,6 @@ pub async fn delete(state: &AppState, id: &str) -> Result<(), ApiError> {
             Err(err) => tracing::warn!(dir = %dir.display(), %err, "cannot remove project data"),
         }
     }
-    Ok(())
 }
 
 fn article_template(name: &str) -> String {
