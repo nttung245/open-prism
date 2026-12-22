@@ -24,9 +24,9 @@ LABEL org.opencontainers.image.title="Open Prism" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.version="${VERSION}"
 
-# Pandoc converts Word uploads. The app runs as the image's own `texlive` user.
+# Install the tools for document imports and file conversions. The app runs as `texlive`.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends pandoc \
+    && apt-get install -y --no-install-recommends libreoffice-writer pandoc poppler-utils img2pdf \
     && rm -rf /var/lib/apt/lists/* \
     && install -d -o texlive -g texlive -m 700 /data
 COPY --from=unpack /opt/open-prism /opt/open-prism

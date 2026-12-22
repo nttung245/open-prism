@@ -104,15 +104,31 @@ chẩn đoán và gửi đề xuất sửa. Để duyệt đề xuất, mở tr�
 
 ### Nhập tài liệu Word
 
-Trên trang danh sách project, chọn **Import** › **Word document** và mở tệp `.docx` tối đa
-25 MiB.
+Trên trang danh sách project, chọn **Import** › **Word document** và mở tệp `.docx` hoặc
+`.doc` (Word 97–2003) tối đa 25 MiB.
 Open Prism tạo project với `main.tex` và các ảnh nhúng. Tiêu đề, danh sách, bảng và công thức
 Word được chuyển sang LaTeX. Bố cục phức tạp có thể hiển thị khác bản gốc.
-Với tệp `.doc` cũ, hãy lưu lại dưới dạng `.docx` trước khi nhập.
 
-Tính năng chạy trên máy chủ Open Prism và không cần mô hình AI. Bản Docker có sẵn Pandoc.
-Với gói Linux hoặc bản build từ mã nguồn, cài [Pandoc 3](https://pandoc.org/installing.html)
-vào `PATH` của máy chủ.
+Tính năng chạy trên máy chủ Open Prism và không cần mô hình AI. Bản Docker có sẵn Pandoc
+và LibreOffice Writer. Với gói Linux hoặc bản build từ mã nguồn, đưa `pandoc` (phiên bản 3) vào
+`PATH` của máy chủ. Để nhập tệp `.doc`, cài thêm LibreOffice Writer (`libreoffice`).
+[Hướng dẫn cài Pandoc 3](https://pandoc.org/installing.html).
+
+### Chuyển đổi tệp
+
+Trên trang danh sách project, chọn **Import** › **Convert files**, chọn kiểu chuyển đổi rồi tải
+lên tối đa 25 MiB. Máy chủ Open Prism xử lý tệp và trả kết quả để tải xuống trực tiếp.
+
+| Chuyển đổi | Kết quả | Lệnh trên máy chủ |
+| --- | --- | --- |
+| Word (`.doc`, `.docx`) → PDF | Một tệp PDF | `libreoffice` (Writer) |
+| PDF → Word | Văn bản có thể chỉnh sửa trong tệp `.docx` | `pdftotext`, `pandoc` 3 |
+| PDF → văn bản | Tệp `.txt` mã hóa UTF-8 | `pdftotext` |
+| JPG / PNG → PDF | Gộp tối đa 20 ảnh, mỗi ảnh một trang theo thứ tự đã chọn | `img2pdf` |
+
+PDF dạng bản quét cần chạy OCR trước khi trích xuất chữ. Bản Word lấy phần văn bản từ PDF.
+Bản Docker có sẵn các lệnh trên. Nếu cài trực tiếp, thêm các lệnh cần dùng vào `PATH` của
+máy chủ (`pdftotext` thuộc gói `poppler-utils`).
 
 ## Kiến trúc hệ thống
 

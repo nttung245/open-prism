@@ -9,6 +9,7 @@ mod ai_tests;
 mod api_tests;
 pub(crate) mod auth;
 mod compile;
+mod conversions;
 mod files;
 mod health;
 mod history;
@@ -49,6 +50,7 @@ pub fn router(state: AppState) -> Router {
         .merge(projects::routes())
         .merge(files::routes())
         .merge(compile::routes())
+        .merge(conversions::routes())
         .merge(history::routes())
         .merge(synctex::routes())
         .merge(settings::routes())

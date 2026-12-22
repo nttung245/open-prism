@@ -8,6 +8,10 @@ What you need
   (about 2.6 GB). A TeX Live or Tectonic installed on the machine works too.
   This folder holds Open Prism and the Node.js it runs on.
   For Word import, install Pandoc 3 and make it available on PATH.
+  For legacy .doc import, also install LibreOffice Writer (libreoffice on PATH).
+  Import > Convert files on the Projects page: Word to PDF needs libreoffice.
+  PDF to Word needs pdftotext (poppler-utils) and Pandoc 3. PDF to text needs
+  pdftotext. JPG/PNG to PDF needs img2pdf. Put these commands on the server's PATH.
 
 Run it
       ./open-prism

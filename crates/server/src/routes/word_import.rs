@@ -1,9 +1,6 @@
 //! Convert a Word document on the server and publish the resulting LaTeX project.
 
-use std::io::{self, BufReader, Read};
 use std::path::Path;
-use std::process::Stdio;
-use std::time::Duration;
 
 use axum::extract::multipart::MultipartError;
 use axum::extract::{DefaultBodyLimit, Multipart, State};
@@ -12,20 +9,18 @@ use axum::routing::post;
 use axum::{Json, Router};
 use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
-use tokio::sync::Semaphore;
 
 use crate::auth::CurrentUser;
+use crate::converters::{CONVERSIONS, office_command, run_converter, validate_doc, validate_docx};
 use crate::error::ApiError;
 use crate::projects::{self, Project};
 use crate::state::AppState;
 
 const MIB: usize = 1024 * 1024;
 const MAX_UPLOAD: usize = 25 * MIB;
-const MAX_EXPANDED: u64 = 100 * MIB as u64;
-const MAX_PARTS: usize = 2_048;
 const MAIN_FILE: &str = "main.tex";
-const CONVERSION_TIMEOUT: Duration = Duration::from_secs(30);
-static CONVERSIONS: Semaphore = Semaphore::const_new(2);
+const NORMALIZED_FILE: &str = "document.docx";
+const CHOOSE_WORD_FILE: &str = "Choose a Word (.doc or .docx) file to import.";
 
 pub fn routes() -> Router<AppState> {
     Router::new().route(
@@ -34,7 +29,7 @@ pub fn routes() -> Router<AppState> {
     )
 }
 
-/// Multipart `file` (DOCX). The filename without its extension becomes the project name.
+/// Multipart `file` (DOC or DOCX). The filename without its extension becomes the project name.
 async fn import_word(
     State(state): State<AppState>,
     CurrentUser(principal): CurrentUser,
@@ -61,17 +56,13 @@ async fn import_word(
         }
         upload = Some((file, file_name));
     }
-    let (file, file_name) =
-        upload.ok_or_else(|| ApiError::bad_request("Choose a Word (.docx) file to import."))?;
+    let (file, file_name) = upload.ok_or_else(|| ApiError::bad_request(CHOOSE_WORD_FILE))?;
     let file_name = file_name.rsplit(['/', '\\']).next().unwrap_or_default();
-    let (stem, _) = file_name
+    let (stem, ext) = file_name
         .rsplit_once('.')
-        .filter(|(_, ext)| ext.eq_ignore_ascii_case("docx"))
-        .ok_or_else(|| {
-            ApiError::bad_request(
-                "Choose a Word (.docx) file. Save older .doc files as .docx first.",
-            )
-        })?;
+        .filter(|(_, ext)| ext.eq_ignore_ascii_case("doc") || ext.eq_ignore_ascii_case("docx"))
+        .ok_or_else(|| ApiError::bad_request(CHOOSE_WORD_FILE))?;
+    let legacy = ext.eq_ignore_ascii_case("doc");
     let name = if stem.trim().is_empty() {
         "Imported Word document".to_owned()
     } else {
@@ -85,18 +76,29 @@ async fn import_word(
             "Word imports are busy. Try again in a moment.",
         )
     })?;
-    let (file, permit) = tokio::task::spawn_blocking(move || {
-        let input = file.reopen().map_err(ApiError::internal)?;
-        validate_docx(input)?;
-        Ok::<_, ApiError>((file, permit))
+    let tmp = state.paths.tmp.clone();
+    let projects_dir = state.paths.projects.clone();
+    // Keep the conversion slot and temporary files until the converters exit, even on disconnect.
+    let converted = tokio::spawn(async move {
+        let _permit = permit;
+        let normalized;
+        let docx = if legacy {
+            normalized = normalize_doc(file, &tmp).await?;
+            normalized.path().join(NORMALIZED_FILE)
+        } else {
+            file.path().to_path_buf()
+        };
+        let input = docx.clone();
+        tokio::task::spawn_blocking(move || {
+            validate_docx(std::fs::File::open(input).map_err(ApiError::internal)?)
+        })
+        .await??;
+        // Stage on the same filesystem as the project so its files can be moved into place.
+        let converted = tempfile::tempdir_in(projects_dir).map_err(ApiError::internal)?;
+        convert_docx(&docx, converted.path()).await?;
+        Ok::<_, ApiError>(converted)
     })
     .await??;
-
-    // Stage on the same filesystem as the project so its files can be moved into place.
-    let converted = tempfile::tempdir_in(&state.paths.projects).map_err(ApiError::internal)?;
-    convert(file.path(), converted.path()).await?;
-    drop(permit);
-    drop(file);
 
     // Finish publishing even if the client disconnects during project creation.
     let owner = principal.user_id().map(str::to_owned);
@@ -123,37 +125,49 @@ async fn import_word(
     Ok((StatusCode::CREATED, Json(project)))
 }
 
-fn validate_docx(input: std::fs::File) -> Result<(), ApiError> {
-    let invalid = || ApiError::bad_request("This file is not a readable Word (.docx) document.");
-    let too_large = || {
+async fn normalize_doc(
+    file: tempfile::NamedTempFile,
+    tmp: &Path,
+) -> Result<tempfile::TempDir, ApiError> {
+    validate_doc(file.path()).await?;
+
+    let work = tempfile::tempdir_in(tmp).map_err(ApiError::internal)?;
+    file.persist(work.path().join("document.doc"))
+        .map_err(ApiError::internal)?;
+    let mut office = office_command(work.path())?;
+    office.args([
+        "--infilter=MS Word 97",
+        "--convert-to",
+        "docx:Office Open XML Text",
+        "document.doc",
+    ]);
+    let status = run_converter(
+        &mut office,
         ApiError::new(
-            StatusCode::PAYLOAD_TOO_LARGE,
-            "too_large",
-            "This Word document expands beyond the import limit (100 MiB or 2,048 parts).",
-        )
-    };
-    let mut archive = zip::ZipArchive::new(BufReader::new(input)).map_err(|_| invalid())?;
-    if archive.len() > MAX_PARTS {
-        return Err(too_large());
+            StatusCode::SERVICE_UNAVAILABLE,
+            "libreoffice_missing",
+            "Install LibreOffice Writer on the Open Prism server to import .doc files.",
+        ),
+        conversion_timeout(),
+    )
+    .await?;
+    // LibreOffice can exit successfully even when it could not load a document.
+    if !status.success()
+        || !tokio::fs::try_exists(work.path().join(NORMALIZED_FILE))
+            .await
+            .map_err(ApiError::internal)?
+    {
+        tracing::warn!(%status, "LibreOffice Word conversion failed");
+        return Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "word_conversion_failed",
+            "Could not convert this .doc file. Check that it opens in Word and has no password.",
+        ));
     }
-    if archive.by_name("[Content_Types].xml").is_err() || archive.by_name("_rels/.rels").is_err() {
-        return Err(invalid());
-    }
-    // Verify the actual decompressed size before giving the archive to the converter.
-    let mut remaining = MAX_EXPANDED;
-    for index in 0..archive.len() {
-        let entry = archive.by_index(index).map_err(|_| invalid())?;
-        if entry.size() > remaining {
-            return Err(too_large());
-        }
-        let size =
-            io::copy(&mut entry.take(remaining + 1), &mut io::sink()).map_err(|_| invalid())?;
-        remaining = remaining.checked_sub(size).ok_or_else(too_large)?;
-    }
-    Ok(())
+    Ok(work)
 }
 
-async fn convert(input: &Path, output: &Path) -> Result<(), ApiError> {
+async fn convert_docx(input: &Path, output: &Path) -> Result<(), ApiError> {
     let mut pandoc = Command::new("pandoc");
     pandoc
         .current_dir(output)
@@ -167,42 +181,34 @@ async fn convert(input: &Path, output: &Path) -> Result<(), ApiError> {
             "--output",
             MAIN_FILE,
         ])
-        .arg(input)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .kill_on_drop(true);
-    let mut process = pandoc.spawn().map_err(|err| {
-        if err.kind() == io::ErrorKind::NotFound {
-            ApiError::new(
-                StatusCode::SERVICE_UNAVAILABLE,
-                "pandoc_missing",
-                "Install Pandoc 3 on the Open Prism server to import Word documents.",
-            )
-        } else {
-            ApiError::internal(err)
-        }
-    })?;
-    let status = match tokio::time::timeout(CONVERSION_TIMEOUT, process.wait()).await {
-        Ok(result) => result.map_err(ApiError::internal)?,
-        Err(_) => {
-            let _ = process.kill().await;
-            return Err(ApiError::new(
-                StatusCode::UNPROCESSABLE_ENTITY,
-                "word_import_timeout",
-                "Word conversion timed out. Try importing a smaller document.",
-            ));
-        }
-    };
+        .arg(input);
+    let status = run_converter(
+        &mut pandoc,
+        ApiError::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "pandoc_missing",
+            "Install Pandoc 3 on the Open Prism server to import Word documents.",
+        ),
+        conversion_timeout(),
+    )
+    .await?;
     if !status.success() {
         tracing::warn!(%status, "Pandoc Word conversion failed");
         return Err(ApiError::new(
             StatusCode::UNPROCESSABLE_ENTITY,
             "word_conversion_failed",
-            "Could not convert this .docx file. Check that it opens in Word and try saving it as a new .docx.",
+            "Could not convert this Word file. Check that it opens in Word and try saving it as a new .docx.",
         ));
     }
     Ok(())
+}
+
+fn conversion_timeout() -> ApiError {
+    ApiError::new(
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "word_import_timeout",
+        "Word conversion timed out. Try importing a smaller document.",
+    )
 }
 
 fn upload_too_large() -> ApiError {

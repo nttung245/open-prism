@@ -122,15 +122,32 @@ in a single-user installation. MCP tools are `list_projects`, `list_files`, `rea
 
 ### Import Word documents
 
-On the projects page, choose **Import** › **Word document** and select a `.docx` file up to
-25 MiB. Open Prism
-creates a project with `main.tex` and the embedded images. Headings, lists, tables, and Word equations
-are converted to LaTeX. Complex layouts can look different after conversion. Save legacy `.doc` files
-as `.docx` in Word first.
+On the projects page, choose **Import** › **Word document** and select a `.docx` or Word 97–2003
+`.doc` file up to 25 MiB. Open Prism creates a project with `main.tex` and the embedded images.
+Headings, lists, tables, and Word equations are converted to LaTeX. Complex layouts can look
+different after conversion.
 
-Word import runs on the Open Prism server without an AI provider. The Docker image includes Pandoc.
-For a native package or a source build, install [Pandoc 3](https://pandoc.org/installing.html) and
-make it available on the server's `PATH`.
+Word import runs on the Open Prism server without an AI provider. The Docker image includes Pandoc
+and LibreOffice Writer. For a native package or a source build, make `pandoc` (version 3) available
+on the server's `PATH`. Legacy `.doc` import also needs `libreoffice` (LibreOffice Writer).
+[Install Pandoc 3](https://pandoc.org/installing.html).
+
+### Convert files
+
+On the projects page, choose **Import** › **Convert files**, pick a conversion and upload up to
+25 MiB. Open Prism processes the files on its server and downloads the result directly.
+
+| Conversion | Result | Server commands |
+| --- | --- | --- |
+| Word (`.doc`, `.docx`) → PDF | One PDF | `libreoffice` (Writer) |
+| PDF → Word | Editable text in a `.docx` file | `pdftotext`, `pandoc` 3 |
+| PDF → text | UTF-8 `.txt` file | `pdftotext` |
+| JPG / PNG → PDF | Up to 20 images in one PDF, in the page order you set | `img2pdf` |
+
+PDF text extraction uses the document's text layer. Run OCR on scans first. Word exports
+from PDF contain text only, so the original images and page layout are omitted.
+The Docker image includes these commands. For a native installation, put the commands for
+the conversions you use on the server's `PATH` (`pdftotext` is in `poppler-utils`).
 
 ## Architecture
 
