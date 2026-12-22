@@ -62,6 +62,7 @@ import {
   MenuSeparator,
 } from "@/components/ui/menu";
 import { NumberField } from "@/components/ui/number-field";
+import { Segmented } from "@/components/ui/segmented";
 import { addImages, type DraftImage, MAX_IMAGES } from "@/lib/ai/images";
 import { prepareImage } from "@/lib/ai/prepare-image";
 import {
@@ -82,6 +83,7 @@ import type { InverseSearchResponse } from "@/lib/api/types/InverseSearchRespons
 import type { Project } from "@/lib/api/types/Project";
 import type { ProjectEngine } from "@/lib/api/types/ProjectEngine";
 import type { ProjectEvent } from "@/lib/api/types/ProjectEvent";
+import type { ProjectSymbols } from "@/lib/api/types/ProjectSymbols";
 import type { TreeResponse } from "@/lib/api/types/TreeResponse";
 import type { UpdateProjectRequest } from "@/lib/api/types/UpdateProjectRequest";
 import { isLatexFile, SuggestionCache } from "@/lib/editor/ghost-text";
@@ -96,6 +98,7 @@ import {
 import { fetchMembers, membersKey } from "@/lib/members";
 import { centre, type Rect } from "@/lib/pdf/capture";
 import { DocumentStore, httpTransport } from "@/lib/workspace/documents";
+import { CursorPosition } from "@/lib/workspace/outline";
 import {
   CodeEditor,
   type CodeEditorHandle,
@@ -103,6 +106,7 @@ import {
   type EditorActions,
 } from "./code-editor";
 import { FileTree, type TreeActions } from "./file-tree";
+import { Outline } from "./outline";
 import { type Highlight, PdfViewer } from "./pdf-viewer";
 import {
   countBySeverity,
@@ -171,6 +175,14 @@ export default function Workspace({
     queryFn: () => apiJson<TreeResponse>(`/api/projects/${id}/tree`),
   });
   const nodes = useMemo(() => buildTree(tree.data?.entries ?? []), [tree.data]);
+  // For the outline and completion.
+  const symbols = useQuery({
+    queryKey: ["symbols", id],
+    queryFn: () => apiJson<ProjectSymbols>(`/api/projects/${id}/symbols`),
+  });
+  const [cursor] = useState(() => new CursorPosition());
+  const [filesPanel, setFilesPanel] = useState<FilesPanel>("files");
+  useEffect(() => setFilesPanel(readFilesPanel()), []);
 
   const [notice, setNotice] = useState<string | null>(null);
   const [renamingProject, setRenamingProject] = useState(false);
@@ -250,6 +262,7 @@ export default function Workspace({
       }),
       cache: new SuggestionCache(),
     },
+    completion: () => ({ path: null, files: [], symbols: null }),
     imageInput: () => false,
   });
   const onSaved = useRef<(path: string) => void>(() => {});
@@ -692,6 +705,13 @@ export default function Workspace({
       onLoading: setSuggestLoading,
       onError: setSuggestError,
     },
+    completion: () => ({
+      path: store.getSnapshot().active,
+      files: (tree.data?.entries ?? [])
+        .filter((entry) => entry.kind === "file")
+        .map((entry) => entry.path),
+      symbols: symbols.data ?? null,
+    }),
     imageInput: imageToLatex,
   };
 
@@ -701,6 +721,7 @@ export default function Workspace({
     switch (event.type) {
       case "filesChanged":
         void queryClient.invalidateQueries({ queryKey: ["tree", id] });
+        void queryClient.invalidateQueries({ queryKey: ["symbols", id] });
         void store.refresh(event.paths);
         break;
       case "compileStarted":
@@ -742,6 +763,7 @@ export default function Workspace({
         break;
       case "resync":
         void queryClient.invalidateQueries({ queryKey: ["tree", id] });
+        void queryClient.invalidateQueries({ queryKey: ["symbols", id] });
         void queryClient.invalidateQueries({
           queryKey: ["compile-latest", id],
         });
@@ -817,6 +839,10 @@ export default function Workspace({
       );
       if (patch.name !== undefined) {
         void queryClient.invalidateQueries({ queryKey: ["projects"] });
+      }
+      if (patch.mainFile !== undefined) {
+        // The outline starts at the main file.
+        void queryClient.invalidateQueries({ queryKey: ["symbols", id] });
       }
     } catch (error) {
       setNotice(errorMessage(error));
@@ -972,9 +998,35 @@ export default function Workspace({
   );
   const getState = useCallback((path: string) => store.getState(path), [store]);
   const onChange = useCallback(
-    (path: string, state: Parameters<DocumentStore["update"]>[1]) =>
-      store.update(path, state),
-    [store],
+    (path: string, state: Parameters<DocumentStore["update"]>[1]) => {
+      store.update(path, state);
+      cursor.set(path, state.doc.lineAt(state.selection.main.head).number);
+    },
+    [store, cursor],
+  );
+  // A file just shown has its cursor somewhere already.
+  useEffect(() => {
+    const path = snapshot.active;
+    const state = path ? store.getState(path) : null;
+    if (path && state)
+      cursor.set(path, state.doc.lineAt(state.selection.main.head).number);
+  }, [snapshot, store, cursor]);
+
+  const filesSwitcher = (
+    <Segmented
+      label="Project panel"
+      className="min-w-0 flex-1"
+      value={filesPanel}
+      options={FILES_PANELS}
+      onChange={(next) => {
+        setFilesPanel(next);
+        try {
+          window.localStorage.setItem(FILES_PANEL_KEY, next);
+        } catch {
+          // Storage may be unavailable; the choice then lasts for this page only.
+        }
+      }}
+    />
   );
 
   return (
@@ -1159,7 +1211,15 @@ export default function Workspace({
           collapsible
           className="bg-panel"
         >
-          {tree.error ? (
+          {filesPanel === "outline" ? (
+            <Outline
+              headings={symbols.data?.outline ?? null}
+              error={symbols.error ? errorMessage(symbols.error) : null}
+              cursor={cursor}
+              onSelect={(heading) => void openAt(heading.file, heading.line)}
+              switcher={filesSwitcher}
+            />
+          ) : tree.error ? (
             <p className="p-3 text-xs text-danger">
               {errorMessage(tree.error)}
             </p>
@@ -1170,6 +1230,7 @@ export default function Workspace({
               mainFile={project.mainFile}
               dirty={dirtyPaths}
               actions={treeActions}
+              switcher={filesSwitcher}
             />
           )}
         </Panel>
@@ -1366,6 +1427,25 @@ export default function Workspace({
       </Group>
     </div>
   );
+}
+
+type FilesPanel = "files" | "outline";
+
+const FILES_PANELS: ReadonlyArray<{ value: FilesPanel; label: string }> = [
+  { value: "files", label: "Files" },
+  { value: "outline", label: "Outline" },
+];
+
+const FILES_PANEL_KEY = "openprism:files-panel";
+
+function readFilesPanel(): FilesPanel {
+  try {
+    return window.localStorage.getItem(FILES_PANEL_KEY) === "outline"
+      ? "outline"
+      : "files";
+  } catch {
+    return "files";
+  }
 }
 
 type Sidebar = "assistant" | "history" | null;

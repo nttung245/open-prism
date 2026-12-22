@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  autocompletion,
   closeBrackets,
   closeBracketsKeymap,
   completionKeymap,
@@ -53,6 +52,10 @@ import {
   markAt,
   unmark,
 } from "@/lib/editor/insert-marks";
+import {
+  type CompletionProject,
+  latexCompletion,
+} from "@/lib/editor/latex-completion";
 import { searchPanel } from "@/lib/editor/search-panel";
 
 /** Commands the editor triggers in the workspace. */
@@ -62,6 +65,8 @@ export type EditorActions = {
   syncToPdf: () => void;
   /** Ghost text suggestions: how to ask for them and when. */
   suggest: GhostHooks;
+  /** What completion offers from the project. */
+  completion: () => CompletionProject;
   /**
    * An image pasted or dropped at `pos`, to turn into LaTeX. Returns false when the
    * workspace does not take it (not a LaTeX file); the editor then does what it always does.
@@ -141,6 +146,54 @@ const theme = EditorView.theme({
     border: "1px solid var(--border)",
     color: "var(--foreground)",
   },
+  // The completion list looks like the app's menus.
+  ".cm-tooltip.cm-tooltip-autocomplete": {
+    border: "none",
+    borderRadius: "12px",
+    padding: "4px",
+    backgroundColor: "var(--card)",
+    boxShadow:
+      "0 0 0 0.5px var(--border), 0 12px 32px -4px var(--shadow-color), 0 4px 10px -2px var(--shadow-color)",
+    overflow: "hidden",
+    "& > ul": {
+      fontFamily: "inherit",
+      fontSize: "13px",
+      minWidth: "220px",
+      maxWidth: "min(460px, 90vw)",
+      maxHeight: "15em",
+    },
+    "& > ul > li": {
+      display: "flex",
+      alignItems: "baseline",
+      gap: "12px",
+      padding: "3px 8px",
+      borderRadius: "8px",
+      lineHeight: "1.5",
+    },
+    "& > ul > li[aria-selected]": {
+      backgroundColor: "var(--accent)",
+      color: "var(--on-accent)",
+    },
+  },
+  ".cm-completionLabel": {
+    flexShrink: "0",
+    maxWidth: "26ch",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+  },
+  ".cm-completionMatchedText": { textDecoration: "none", fontWeight: "700" },
+  ".cm-completionDetail": {
+    flex: "1",
+    minWidth: "0",
+    marginLeft: "0",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    textAlign: "right",
+    fontStyle: "normal",
+    opacity: "0.65",
+  },
+  ".cm-snippetField": { backgroundColor: "var(--fill)" },
   ".cm-panels": {
     backgroundColor: "var(--panel)",
     color: "var(--foreground)",
@@ -164,7 +217,7 @@ export function createEditorState(
       indentOnInput(),
       bracketMatching(),
       closeBrackets(),
-      autocompletion(),
+      latexCompletion(() => actions.current.completion()),
       rectangularSelection(),
       highlightActiveLine(),
       highlightSelectionMatches(),

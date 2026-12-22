@@ -216,6 +216,44 @@ async fn unknown_and_malformed_project_ids_are_not_found() {
 }
 
 #[tokio::test]
+async fn symbols_follow_the_main_file() {
+    let app = TestApp::new(Vec::new()).await;
+    let id = app.create_project("Symbols").await;
+    let uri = format!("/api/projects/{id}");
+    for (path, text) in [
+        ("main.tex", "\\input{one}\n\\section{Hai}\\label{sec:hai}\n"),
+        ("one.tex", "\\newcommand{\\ten}[1]{#1}\n\\section{Một}\n"),
+        ("refs.bib", "@book{le2026, title={Sách}, year=2026}"),
+    ] {
+        let write = TestApp::request(Method::PUT, &format!("{uri}/files/{path}"))
+            .body(Body::from(text))
+            .unwrap();
+        assert!(app.send(write).await.status.is_success());
+    }
+    let symbols = format!("{uri}/symbols");
+    let reply = app.call(Method::GET, &symbols, None).await;
+    assert_eq!(reply.status, StatusCode::OK);
+    assert_eq!(
+        reply.json(),
+        json!({
+            "outline": [
+                { "title": "Một", "level": 2, "file": "one.tex", "line": 2 },
+                { "title": "Hai", "level": 2, "file": "main.tex", "line": 2 },
+            ],
+            "labels": [{ "name": "sec:hai", "context": "Hai", "file": "main.tex" }],
+            "citations": [{ "key": "le2026", "source": "2026", "title": "Sách" }],
+            "macros": [{ "name": "ten", "arguments": 1 }],
+            "environments": [],
+        })
+    );
+
+    app.call(Method::PATCH, &uri, Some(json!({ "mainFile": "one.tex" })))
+        .await;
+    let outline = app.call(Method::GET, &symbols, None).await.json()["outline"].clone();
+    assert_eq!(outline.as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
 async fn files_are_versioned() {
     let app = TestApp::new(Vec::new()).await;
     let id = app.create_project("Files").await;

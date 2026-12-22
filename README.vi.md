@@ -85,6 +85,15 @@ just start      # chạy cả hai và in ra link đăng nhập
    hơn cho **Fast** (thao tác nhanh, gợi ý khi gõ, ảnh thành LaTeX). Bấm **Save models**.
 4. Tạo một project, biên dịch bằng `Ctrl+Enter`, và mở trợ lý bằng nút hình robot.
 
+### Viết và di chuyển trong tài liệu
+
+- **Gợi ý hoàn thành** hiện ra khi bạn gõ: lệnh và môi trường LaTeX, macro của project, label cho
+  `\ref`, khóa trích dẫn cho `\cite`, đường dẫn tệp cho `\input` và `\includegraphics`. Nhấn Enter
+  hoặc Tab để nhận, Esc để đóng, Ctrl+Space để tự mở. Danh sách chỉ có label và khóa trích dẫn đã
+  có trong project.
+- **Outline**, cạnh **Files**, liệt kê chương và mục theo đúng thứ tự trong tài liệu, kể cả ở các
+  tệp được include. Bấm vào một mục để tới đó; mục bạn đang viết được tô sáng.
+
 ### Giao diện
 
 Ở mục **Appearance** trong Settings, chọn giao diện sáng, tối hoặc theo hệ thống. Chọn màu nhấn
