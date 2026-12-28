@@ -322,6 +322,128 @@ async fn proposes_an_edit_and_continues_after_the_decision() {
     );
 }
 
+/// The conversation of a request must start with the user, and every tool result in it must
+/// follow the call it answers: providers refuse anything else.
+fn assert_well_formed(request: &wiremock::Request) -> Vec<Value> {
+    let body: Value = serde_json::from_slice(&request.body).unwrap();
+    let messages: Vec<Value> = body["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|m| m["role"] != "system")
+        .cloned()
+        .collect();
+    assert_eq!(messages[0]["role"], "user", "starts with a user message");
+    let mut calls = Vec::new();
+    for message in &messages {
+        for call in message["tool_calls"].as_array().into_iter().flatten() {
+            calls.push(call["id"].clone());
+        }
+        if message["role"] == "tool" {
+            assert!(
+                calls.contains(&message["tool_call_id"]),
+                "the result of {} is sent without its call",
+                message["tool_call_id"]
+            );
+        }
+    }
+    messages
+}
+
+#[tokio::test]
+async fn a_decision_after_a_very_long_turn_still_sends_its_question_and_call() {
+    let app = App::new().await;
+    let server = MockServer::start().await;
+    let read = |id: &str| {
+        sse(&[
+            tool_chunk(id, "read_file", json!({"path": "long.tex"})),
+            finish("tool_calls"),
+        ])
+    };
+    script(
+        &server,
+        vec![
+            read("read_1"),
+            read("read_2"),
+            read("read_3"),
+            greet_proposal("edit_1", "Start writing here.", "Hello."),
+            sse(&[text_chunk("Done."), finish("stop")]),
+        ],
+    )
+    .await;
+    let (project_id, thread_id) = setup(&app, &server).await;
+    // One turn reads far more than the history that is sent.
+    std::fs::write(
+        app.state.paths.project_dir(&project_id).join("long.tex"),
+        "A line of a long chapter.\n".repeat(2_200),
+    )
+    .unwrap();
+    let (_, events) = app
+        .call(
+            Method::POST,
+            &format!("/api/ai/threads/{thread_id}/messages"),
+            Some(json!({"text": "Check the whole chapter"})),
+        )
+        .await;
+    assert_eq!(
+        events.as_array().unwrap().last().unwrap()["status"],
+        "awaitingApproval"
+    );
+
+    let patch_id = pending_patch(&app, &thread_id).await;
+    let (status, events) = app
+        .call(
+            Method::POST,
+            &format!("/api/ai/threads/{thread_id}/decisions"),
+            Some(json!({"decisions": [{"patchId": patch_id, "accepted": [true]}]})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        events.as_array().unwrap().last().unwrap()["status"],
+        "complete"
+    );
+
+    let requests = server.received_requests().await.unwrap();
+    let messages = assert_well_formed(requests.last().unwrap());
+    assert_eq!(messages[0]["content"], "Check the whole chapter");
+    let last = messages.last().unwrap();
+    assert_eq!(last["tool_call_id"], "edit_1");
+    assert!(last["content"].as_str().unwrap().contains("accepted"));
+}
+
+#[tokio::test]
+async fn the_user_is_told_when_old_messages_are_no_longer_sent() {
+    let app = App::new().await;
+    let server = MockServer::start().await;
+    script(
+        &server,
+        vec![
+            sse(&[text_chunk("Read."), finish("stop")]),
+            sse(&[text_chunk("Read too."), finish("stop")]),
+        ],
+    )
+    .await;
+    let (_, thread_id) = setup(&app, &server).await;
+    let long = "đoạn văn ".repeat(8_000);
+    for (question, notices) in [(format!("1 {long}"), 0), (format!("2 {long}"), 1)] {
+        let (status, events) = app
+            .call(
+                Method::POST,
+                &format!("/api/ai/threads/{thread_id}/messages"),
+                Some(json!({ "text": question })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        let shown = types(&events).iter().filter(|t| *t == "notice").count();
+        assert_eq!(shown, notices);
+        let requests = server.received_requests().await.unwrap();
+        let messages = assert_well_formed(requests.last().unwrap());
+        assert_eq!(messages.len(), 1);
+        assert_eq!(messages[0]["content"], question.trim());
+    }
+}
+
 /// Matches requests that offer tools to the model.
 struct WithTools;
 

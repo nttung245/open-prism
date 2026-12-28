@@ -16,6 +16,7 @@ use openprism_ai::agent::{
 };
 use openprism_ai::context::{EditMode, EditorContext, PromptInput, system_prompt};
 use openprism_ai::error::AiError;
+use openprism_ai::history::{Fitted, fit};
 use openprism_ai::llm::{LlmEvent, LlmRequest, Message, Model, Usage};
 use openprism_ai::patch::{Patch, PatchStatus};
 use openprism_ai::provider::ProviderKind;
@@ -40,7 +41,7 @@ use crate::state::AppState;
 
 /// Model calls allowed per turn.
 const MAX_STEPS: usize = 12;
-/// History sent to the model, in characters (older messages are dropped first).
+/// History sent to the model, in characters (see [`fit`] for what goes first).
 const MAX_HISTORY_CHARS: usize = 120_000;
 const EXTERNAL_EDIT_MODE: &str = "external";
 
@@ -651,20 +652,6 @@ async fn record_decisions(
     Ok(())
 }
 
-/// Older messages are dropped until the history fits; it always starts with a user message.
-fn trim_history(mut history: Vec<Message>) -> Vec<Message> {
-    let size = |m: &Message| serde_json::to_string(m).map_or(0, |s| s.len());
-    let mut total: usize = history.iter().map(size).sum();
-    while total > MAX_HISTORY_CHARS && history.len() > 1 {
-        total -= size(&history[0]);
-        history.remove(0);
-    }
-    while history.len() > 1 && !matches!(history[0], Message::User { .. }) {
-        history.remove(0);
-    }
-    history
-}
-
 async fn tool_context(state: &AppState, project: &Project) -> ToolContext {
     let compile = compiler::latest(state, &project.id)
         .await
@@ -757,13 +744,30 @@ async fn run_and_save(
     cancel: &CancellationToken,
 ) -> Result<(DoneStatus, Option<(String, bool)>), ApiError> {
     let tools = tool_context(state, project).await;
-    let mut history = trim_history(
+    let Fitted {
+        messages: mut history,
+        shortened,
+        dropped,
+    } = fit(
         messages(state, thread_id)
             .await?
             .into_iter()
             .map(|m| m.message)
             .collect(),
+        MAX_HISTORY_CHARS,
     );
+    if shortened + dropped > 0 {
+        tracing::info!(thread = %thread_id, shortened, dropped, "a long conversation was cut to fit");
+    }
+    if dropped > 0 {
+        let _ = events
+            .send(ChatEvent::Notice {
+                message: "This conversation is long, so its oldest messages were not sent to \
+                          the model. Start a new one for a new task."
+                    .into(),
+            })
+            .await;
+    }
     images::load_recent(
         &mut history,
         &state.paths.thread_attachments_dir(&project.id, thread_id),
@@ -880,6 +884,15 @@ async fn run_and_save(
             author.as_deref(),
         )
         .await;
+    }
+    if let Some(err) = &result.error {
+        tracing::warn!(
+            thread = %thread_id,
+            provider = provider_kind.as_str(),
+            model = %model_ref.model,
+            %err,
+            "the provider failed an AI turn"
+        );
     }
     let error = result.error.map(|err| (err.to_string(), err.retryable()));
     Ok((status, error))
