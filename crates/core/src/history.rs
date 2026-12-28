@@ -260,7 +260,7 @@ impl History {
             return Ok(history);
         }
         let mut options = RepositoryInitOptions::new();
-        options.bare(true).initial_head(BRANCH).mkpath(true);
+        options.bare(true).mkpath(true).initial_head(BRANCH)?;
         Ok(Self {
             repo: Repository::init_opts(git_dir, &options)?,
         })
