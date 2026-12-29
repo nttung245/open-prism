@@ -16,6 +16,7 @@ use tokio_util::sync::CancellationToken;
 use ts_rs::TS;
 
 use crate::engines::{EngineInfo, EngineKind, EngineRuntime};
+use crate::numbering::Numbering;
 use crate::paths::RelPath;
 
 mod preview;
@@ -420,6 +421,14 @@ async fn compile_input(
             .await
             .is_ok();
         let _ = tokio::fs::copy(output("synctex.gz"), job.run_dir.join(SYNCTEX_FILE)).await;
+    }
+    if has_pdf {
+        let (build_dir, main_file) = (job.build_dir.clone(), job.main_file.clone());
+        let saved =
+            tokio::task::spawn_blocking(move || Numbering::save(&build_dir, &main_file)).await;
+        if let Ok(Err(err)) = saved {
+            tracing::warn!(%err, "cannot save the numbers of the headings");
+        }
     }
     let log = read_lossy(&output("log")).await;
     if log.is_some() {
@@ -1156,7 +1165,8 @@ mod tests {
         let engine = fake_latexmk(
             dir.path(),
             "echo '%PDF-1.5' > \"$out/main.pdf\"; echo 'This is pdfTeX' > \"$out/main.log\"; \
-             echo 'This is BibTeX' > \"$out/main.blg\"; echo console-line; exit 0",
+             echo 'This is BibTeX' > \"$out/main.blg\"; echo console-line; \
+             printf '%s\\n' '\\newlabel{a}{{4.2}{1}}' > \"$out/main.aux\"; exit 0",
         );
         let job = job(dir.path());
         std::fs::create_dir_all(&job.project_root).unwrap();
@@ -1175,6 +1185,10 @@ mod tests {
         assert_eq!(outcome.log.as_deref(), Some("This is pdfTeX\n"));
         assert!(matches!(outcome.bib_log, Some(BibLog::Bibtex(_))));
         assert!(outcome.console.contains("console-line"));
+        // The numbers of this PDF outlive the files TeX rewrites in the next run.
+        std::fs::remove_file(job.build_dir.join("main.aux")).unwrap();
+        let numbering = Numbering::load(&job.build_dir, &job.main_file);
+        assert_eq!(numbering.label("a"), Some("4.2"));
     }
 
     #[cfg(unix)]

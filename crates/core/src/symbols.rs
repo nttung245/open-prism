@@ -11,6 +11,7 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::files::{self, EntryKind, FileError};
+use crate::numbering::Numbering;
 use crate::paths::RelPath;
 
 /// Larger files are data or generated code, not something written by hand.
@@ -19,16 +20,23 @@ const MAX_SCANNED_BYTES: u64 = 2 * 1024 * 1024;
 const MAX_ARGUMENT: usize = 20_000;
 
 /// A sectioning command, in document order.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct Heading {
     pub title: String,
+    /// As in the last PDF, such as `4.3` or `A`; `None` when the PDF shows none, or when the
+    /// heading is newer.
+    pub number: Option<String>,
     /// 0 for `\part`, 1 for `\chapter`, 2 for `\section`, down to 4 for `\subsubsection`.
     pub level: u8,
     pub file: String,
     /// 1-based.
     pub line: u32,
+    /// Written with a star, which leaves out the number.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub(crate) starred: bool,
 }
 
 /// The target of a `\ref`.
@@ -76,8 +84,13 @@ pub struct ProjectSymbols {
     pub environments: Vec<String>,
 }
 
-/// Scans the project below `root`. Files that cannot be read as text are left out.
-pub fn scan(root: &Path, main_file: &str) -> Result<ProjectSymbols, FileError> {
+/// Scans the project below `root`. Files that cannot be read as text are left out. `numbering`
+/// is that of the last PDF.
+pub fn scan(
+    root: &Path,
+    main_file: &str,
+    numbering: &Numbering,
+) -> Result<ProjectSymbols, FileError> {
     let mut sources = BTreeMap::new();
     let mut symbols = ProjectSymbols::default();
     for entry in files::list_tree(root)? {
@@ -105,7 +118,7 @@ pub fn scan(root: &Path, main_file: &str) -> Result<ProjectSymbols, FileError> {
             symbols.citations.extend(bib_entries(&text));
             continue;
         }
-        let mut source = scan_source(&text);
+        let mut source = scan_source(&text, numbering);
         symbols.macros.append(&mut source.macros);
         symbols.environments.append(&mut source.environments);
         // Classes and packages format headings and labels; they do not contain the document's.
@@ -117,6 +130,7 @@ pub fn scan(root: &Path, main_file: &str) -> Result<ProjectSymbols, FileError> {
     // The document's own order first, then labels and entries of files it does not include.
     let mut included = HashSet::new();
     collect(main_file, &mut sources, &mut included, &mut symbols);
+    numbering.assign(&mut symbols.outline);
     for (path, source) in sources {
         for event in source.events {
             symbols.add(&path, event, false);
@@ -137,11 +151,18 @@ pub fn scan(root: &Path, main_file: &str) -> Result<ProjectSymbols, FileError> {
 impl ProjectSymbols {
     fn add(&mut self, file: &str, event: Event, in_document: bool) {
         match event {
-            Event::Heading { title, level, line } if in_document => self.outline.push(Heading {
+            Event::Heading {
                 title,
+                level,
+                starred,
+                line,
+            } if in_document => self.outline.push(Heading {
+                title,
+                number: None,
                 level,
                 file: file.to_owned(),
                 line,
+                starred,
             }),
             Event::Label { name, context } => self.labels.push(LabelSymbol {
                 name,
@@ -201,8 +222,16 @@ fn normalize(path: &str) -> String {
 
 #[derive(Debug, PartialEq, Eq)]
 enum Event {
-    Heading { title: String, level: u8, line: u32 },
-    Label { name: String, context: String },
+    Heading {
+        title: String,
+        level: u8,
+        starred: bool,
+        line: u32,
+    },
+    Label {
+        name: String,
+        context: String,
+    },
     Citation(CitationSymbol),
     Include(String),
 }
@@ -214,7 +243,7 @@ struct Source {
     environments: Vec<String>,
 }
 
-fn scan_source(text: &str) -> Source {
+fn scan_source(text: &str, numbering: &Numbering) -> Source {
     let mut source = Source::default();
     let mut heading = String::new();
     let mut caption = String::new();
@@ -226,21 +255,19 @@ fn scan_source(text: &str) -> Source {
         match name {
             "part" | "chapter" | "addchap" | "section" | "addsec" | "subsection"
             | "subsubsection" => {
-                args.star();
+                let starred = args.star() || name.starts_with("add");
                 let short = args.optional();
                 let Some(long) = args.group() else { continue };
-                let title = plain_text(short.filter(|s| !s.contains('=')).unwrap_or(long));
+                let title = plain_text(
+                    short.filter(|s| !s.contains('=')).unwrap_or(long),
+                    numbering,
+                );
                 heading.clone_from(&title);
                 caption.clear();
                 source.events.push(Event::Heading {
                     title,
-                    level: match name {
-                        "part" => 0,
-                        "chapter" | "addchap" => 1,
-                        "section" | "addsec" => 2,
-                        "subsection" => 3,
-                        _ => 4,
-                    },
+                    level: heading_level(name.trim_start_matches("add")).unwrap_or(4),
+                    starred,
                     line,
                 });
             }
@@ -251,7 +278,7 @@ fn scan_source(text: &str) -> Source {
                 args.star();
                 let short = args.optional();
                 if let Some(long) = args.group() {
-                    caption = plain_text(short.unwrap_or(long));
+                    caption = plain_text(short.unwrap_or(long), numbering);
                 }
             }
             "label" => {
@@ -270,7 +297,10 @@ fn scan_source(text: &str) -> Source {
             "bibitem" => {
                 args.optional();
                 if let Some(key) = args.group().and_then(key) {
-                    let title = args.paragraph().map(plain_text).unwrap_or_default();
+                    let title = args
+                        .paragraph()
+                        .map(|text| plain_text(text, numbering))
+                        .unwrap_or_default();
                     source.events.push(Event::Citation(CitationSymbol {
                         key,
                         source: String::new(),
@@ -378,6 +408,19 @@ fn scan_source(text: &str) -> Source {
     source
 }
 
+/// The level of `\part`, `\chapter`, … as in [`Heading::level`]. KOMA-Script's `\addchap` and
+/// `\addsec` are `chap` and `sec` here.
+pub(crate) fn heading_level(command: &str) -> Option<u8> {
+    Some(match command {
+        "part" => 0,
+        "chapter" | "chap" => 1,
+        "section" | "sec" => 2,
+        "subsection" => 3,
+        "subsubsection" => 4,
+        _ => return None,
+    })
+}
+
 impl Source {
     /// Records a macro. Names with `@` are internal to a class or package.
     fn define(&mut self, name: Option<&str>, arguments: u8) {
@@ -398,14 +441,14 @@ fn key(text: &str) -> Option<String> {
 
 /// A position in LaTeX source. Everything it slices at is ASCII, so slices stay valid UTF-8.
 #[derive(Clone)]
-struct Cursor<'a> {
+pub(crate) struct Cursor<'a> {
     text: &'a str,
     at: usize,
     line: u32,
 }
 
 impl<'a> Cursor<'a> {
-    fn new(text: &'a str) -> Self {
+    pub(crate) fn new(text: &'a str) -> Self {
         Self {
             text,
             at: 0,
@@ -413,8 +456,13 @@ impl<'a> Cursor<'a> {
         }
     }
 
-    fn peek(&self) -> Option<u8> {
+    pub(crate) fn peek(&self) -> Option<u8> {
         self.text.as_bytes().get(self.at).copied()
+    }
+
+    /// What is left to read.
+    pub(crate) fn rest(&self) -> &'a str {
+        self.text.get(self.at..).unwrap_or_default()
     }
 
     fn bump(&mut self) {
@@ -431,7 +479,7 @@ impl<'a> Cursor<'a> {
     }
 
     /// Moves past the next `\name` outside comments and returns the name.
-    fn next_command(&mut self) -> Option<&'a str> {
+    pub(crate) fn next_command(&mut self) -> Option<&'a str> {
         loop {
             match self.peek()? {
                 b'%' => self.skip_comment(),
@@ -456,7 +504,7 @@ impl<'a> Cursor<'a> {
     }
 
     /// Spaces, comments and at most one line end, as TeX skips before an argument.
-    fn skip_space(&mut self) {
+    pub(crate) fn skip_space(&mut self) {
         let mut lines = 0;
         while let Some(byte) = self.peek() {
             match byte {
@@ -476,13 +524,15 @@ impl<'a> Cursor<'a> {
         }
     }
 
-    fn star(&mut self) {
-        if self.peek() == Some(b'*') {
+    fn star(&mut self) -> bool {
+        let star = self.peek() == Some(b'*');
+        if star {
             self.bump();
         }
+        star
     }
 
-    fn group(&mut self) -> Option<&'a str> {
+    pub(crate) fn group(&mut self) -> Option<&'a str> {
         self.balanced(b'{', b'}')
     }
 
@@ -588,10 +638,11 @@ impl<'a> Cursor<'a> {
     }
 }
 
-/// A title as a reader sees it: without formatting commands, labels and notes.
-fn plain_text(latex: &str) -> String {
+/// A title as a reader sees it: without formatting commands, labels and notes, and with the
+/// numbers `\ref` prints.
+pub(crate) fn plain_text(latex: &str, numbering: &Numbering) -> String {
     let mut out = String::new();
-    plain_into(latex, &mut out);
+    plain_into(latex, numbering, &mut out);
     let mut text = String::with_capacity(out.len());
     for word in out.split_whitespace() {
         if !text.is_empty() {
@@ -602,7 +653,7 @@ fn plain_text(latex: &str) -> String {
     text
 }
 
-fn plain_into(latex: &str, out: &mut String) {
+fn plain_into(latex: &str, numbering: &Numbering, out: &mut String) {
     let mut cursor = Cursor::new(latex);
     let mut copied = 0;
     while let Some(byte) = cursor.peek() {
@@ -630,7 +681,7 @@ fn plain_into(latex: &str, out: &mut String) {
                     Some(b) if b.is_ascii_alphabetic() => {
                         let name = named.next_command().unwrap_or_default();
                         cursor = named;
-                        command_text(name, &mut cursor, out);
+                        command_text(name, &mut cursor, numbering, out);
                     }
                     Some(b'&' | b'%' | b'$' | b'#' | b'_' | b'{' | b'}') => {
                         out.push_str(&latex[cursor.at..=cursor.at]);
@@ -652,7 +703,7 @@ fn plain_into(latex: &str, out: &mut String) {
     out.push_str(&latex[copied..]);
 }
 
-fn command_text(name: &str, cursor: &mut Cursor<'_>, out: &mut String) {
+fn command_text(name: &str, cursor: &mut Cursor<'_>, numbering: &Numbering, out: &mut String) {
     // The space after a command name belongs to the command.
     while cursor.peek() == Some(b' ') {
         cursor.bump();
@@ -666,7 +717,16 @@ fn command_text(name: &str, cursor: &mut Cursor<'_>, out: &mut String) {
         "texorpdfstring" => {
             cursor.group();
             if let Some(plain) = cursor.group() {
-                plain_into(plain, out);
+                plain_into(plain, numbering, out);
+            }
+        }
+        "ref" | "eqref" | "autoref" | "cref" | "Cref" => {
+            cursor.star();
+            let mut target = cursor.clone();
+            // Without a number yet, the label itself says more than nothing.
+            if let Some(number) = target.group().and_then(|label| numbering.label(label)) {
+                out.push_str(number);
+                *cursor = target;
             }
         }
         "textcolor" | "href" => {
@@ -758,7 +818,7 @@ fn bib_field(fields: &str, name: &str) -> Option<String> {
                 } else {
                     &value[..value.find([',', '\n', '}']).unwrap_or(value.len())]
                 };
-                return Some(plain_text(value));
+                return Some(plain_text(value, &Numbering::default()));
             }
             _ => {}
         }
@@ -795,7 +855,7 @@ mod tests {
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(path, text).unwrap();
         }
-        scan(dir.path(), "main.tex").unwrap()
+        scan(dir.path(), "main.tex", &Numbering::default()).unwrap()
     }
 
     fn outline(symbols: &ProjectSymbols) -> Vec<(u8, &str, &str, u32)> {
@@ -830,6 +890,42 @@ mod tests {
     }
 
     #[test]
+    fn headings_carry_the_numbers_of_the_last_pdf() {
+        let dir = tempfile::tempdir().unwrap();
+        let (root, build) = (dir.path().join("project"), dir.path().join("build"));
+        for folder in [&root, &build] {
+            std::fs::create_dir(folder).unwrap();
+        }
+        std::fs::write(
+            root.join("main.tex"),
+            "\\chapter*{Tóm tắt}\n\\addsec{Thêm}\n\\chapter{Một}\\label{ch:one}\n\\section{Mới}\n\\section{Từ Chương~\\ref{ch:one} đến \\ref*{sec:new}}\n",
+        )
+        .unwrap();
+        std::fs::write(
+            build.join("main.aux"),
+            "\\@writefile{toc}{\\contentsline {chapter}{\\numberline {1}Một}{1}{chapter.1}}\n\\newlabel{ch:one}{{1}{1}{Một}{chapter.1}{}}\n\\@writefile{toc}{\\contentsline {section}{\\numberline {1.1}Từ Chương\\nobreakspace  {}\\ref {ch:one} đến \\ref *{sec:new}}{1}{section.1.1}}\n",
+        )
+        .unwrap();
+        let numbering = Numbering::load(&build, &RelPath::parse("main.tex").unwrap());
+        let symbols = scan(&root, "main.tex", &numbering).unwrap();
+        let headings: Vec<_> = symbols
+            .outline
+            .iter()
+            .map(|h| (h.number.as_deref(), h.title.as_str()))
+            .collect();
+        assert_eq!(
+            headings,
+            [
+                (None, "Tóm tắt"),
+                (None, "Thêm"),
+                (Some("1"), "Một"),
+                (None, "Mới"),
+                (Some("1.1"), "Từ Chương 1 đến sec:new"),
+            ]
+        );
+    }
+
+    #[test]
     fn titles_read_like_the_document() {
         for (latex, plain) in [
             ("\\centering\\Large{Lời cảm ơn}", "Lời cảm ơn"),
@@ -847,7 +943,7 @@ mod tests {
             ("Trailing \\", "Trailing"),
             ("", ""),
         ] {
-            assert_eq!(plain_text(latex), plain, "{latex}");
+            assert_eq!(plain_text(latex, &Numbering::default()), plain, "{latex}");
         }
     }
 
@@ -855,6 +951,7 @@ mod tests {
     fn headings_may_have_a_short_form_and_span_lines() {
         let source = scan_source(
             "\\section[Ngắn]{Tiêu đề dài}\n\\subsection\n  {Trên\n  hai dòng}\n\\section{}\n\\section\n\nText\n\\sectionmark{x}\n",
+            &Numbering::default(),
         );
         let titles: Vec<_> = source
             .events
@@ -966,8 +1063,8 @@ mod tests {
             "\\newcommand{\\ệ",
             "\\section{a}}}\\'ế",
         ] {
-            scan_source(text);
-            plain_text(text);
+            scan_source(text, &Numbering::default());
+            plain_text(text, &Numbering::default());
             bib_entries(text);
         }
         bib_entries("@");

@@ -813,6 +813,9 @@ export default function Workspace({
             event.result.status !== "cancelled")
         )
           showResult(event.result);
+        // The outline shows the numbers of the document's last PDF.
+        if (event.result.hasPdf && !event.result.target)
+          void queryClient.invalidateQueries({ queryKey: ["symbols", id] });
         break;
       }
       case "historyChanged":

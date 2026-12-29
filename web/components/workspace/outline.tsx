@@ -117,11 +117,18 @@ export function Outline({
                     )}
                     <button
                       type="button"
-                      title={`${title}\n${item.file}:${item.line}`}
+                      title={`${item.number ? `${item.number} ` : ""}${title}\n${item.file}:${item.line}`}
                       aria-current={active ? "location" : undefined}
                       onClick={() => onSelect(item)}
                       className={`min-w-0 flex-1 truncate rounded-md py-1 pr-2 text-left focus-visible:outline-2 focus-visible:outline-accent ${item.depth === 0 ? "font-medium" : ""}`}
                     >
+                      {item.number && (
+                        <>
+                          <span className="mr-0.5 tabular-nums opacity-70">
+                            {item.number}
+                          </span>{" "}
+                        </>
+                      )}
                       {title}
                     </button>
                   </div>

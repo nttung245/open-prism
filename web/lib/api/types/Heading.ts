@@ -5,6 +5,11 @@
  */
 export type Heading = { title: string, 
 /**
+ * As in the last PDF, such as `4.3` or `A`; `None` when the PDF shows none, or when the
+ * heading is newer.
+ */
+number: string | null, 
+/**
  * 0 for `\part`, 1 for `\chapter`, 2 for `\section`, down to 4 for `\subsubsection`.
  */
 level: number, file: string, 
