@@ -24,14 +24,17 @@ const FILES = {
     "@article{le2026,\n  title = {Tri thức},\n  author = {Lê, An},\n  year = 2026,\n}\n",
 };
 
-async function openProject(page: Page) {
+async function openProject(
+  page: Page,
+  files: Record<string, string> = FILES,
+): Promise<string> {
   await page.goto(`/login?token=${ACCESS_TOKEN}`);
   await expect(page.getByRole("heading", { name: "Open Prism" })).toBeVisible();
   const created = await page.request.post("/api/projects", {
     data: { name: "Outline", template: "blank" },
   });
   const { id } = await created.json();
-  for (const [path, data] of Object.entries(FILES)) {
+  for (const [path, data] of Object.entries(files)) {
     const saved = await page.request.put(`/api/projects/${id}/files/${path}`, {
       data,
       headers: { "content-type": "text/plain" },
@@ -40,6 +43,7 @@ async function openProject(page: Page) {
   }
   await page.goto(`/project/${id}`);
   await expect(page.locator(".cm-content")).toContainText("documentclass");
+  return id;
 }
 
 test("the outline follows the document, the cursor and new headings", async ({
@@ -87,6 +91,58 @@ test("the outline follows the document, the cursor and new headings", async ({
   await expect(
     page.getByRole("navigation", { name: "Project files" }),
   ).toBeVisible();
+});
+
+test("the outline shows the numbers of the PDF", async ({ page }) => {
+  const id = await openProject(page, {
+    "main.tex": [
+      "\\documentclass{report}",
+      "\\begin{document}",
+      "\\chapter*{Preface}",
+      "\\include{chapters/one}",
+      "\\appendix",
+      "\\chapter{Tables}",
+      "\\end{document}",
+      "",
+    ].join("\n"),
+    "chapters/one.tex":
+      "\\chapter{Method}\\label{ch:method}\n\\section{Data}\n\\section{After Chapter~\\ref{ch:method}}\n",
+  });
+  await page.getByText("Outline", { exact: true }).last().click();
+  const headings = page
+    .getByRole("navigation", { name: "Document outline" })
+    .getByRole("listitem");
+  await expect(headings).toHaveText([
+    "Preface",
+    "Method",
+    "Data",
+    "After Chapter ch:method",
+    "Tables",
+  ]);
+
+  const numbered = ["Preface", "1 Method", "1.1 Data", "1.2 After Chapter 1"];
+  await page.keyboard.press("Control+Enter");
+  await expect(headings).toHaveText([...numbered, "A Tables"], {
+    timeout: 90_000,
+  });
+
+  // A heading written since then has no number; the others keep theirs.
+  const saved = await page.request.put(
+    `/api/projects/${id}/files/chapters/one.tex`,
+    {
+      data: "\\chapter{Method}\\label{ch:method}\n\\section{New}\n\\section{Data}\n\\section{After Chapter~\\ref{ch:method}}\n",
+      headers: { "content-type": "text/plain" },
+    },
+  );
+  expect(saved.ok()).toBe(true);
+  await expect(headings).toHaveText([
+    "Preface",
+    "1 Method",
+    "New",
+    "1.1 Data",
+    "1.2 After Chapter 1",
+    "A Tables",
+  ]);
 });
 
 test("completion writes commands, environments and the project's keys", async ({

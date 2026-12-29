@@ -9,7 +9,7 @@ import {
 } from "./outline";
 
 const heading = (level: number, title: string, line = 1, file = "a.tex") =>
-  ({ level, title, line, file }) satisfies Heading;
+  ({ level, title, number: null, line, file }) satisfies Heading;
 
 const DOCUMENT = [
   heading(1, "One", 1),
@@ -33,6 +33,13 @@ describe("nestHeadings", () => {
     // An article starts at \section.
     expect(nestHeadings([heading(2, "Only")])[0].depth).toBe(0);
     expect(nestHeadings([])).toEqual([]);
+  });
+});
+
+describe("headingKey", () => {
+  it("stays the same when a compilation renumbers the document", () => {
+    const [one] = DOCUMENT;
+    expect(headingKey({ ...one, number: "3" })).toBe(headingKey(one));
   });
 });
 

@@ -371,8 +371,8 @@ async fn symbols_follow_the_main_file() {
         reply.json(),
         json!({
             "outline": [
-                { "title": "Một", "level": 2, "file": "one.tex", "line": 2 },
-                { "title": "Hai", "level": 2, "file": "main.tex", "line": 2 },
+                { "title": "Một", "number": null, "level": 2, "file": "one.tex", "line": 2 },
+                { "title": "Hai", "number": null, "level": 2, "file": "main.tex", "line": 2 },
             ],
             "labels": [{ "name": "sec:hai", "context": "Hai", "file": "main.tex" }],
             "citations": [{ "key": "le2026", "source": "2026", "title": "Sách" }],
@@ -381,10 +381,25 @@ async fn symbols_follow_the_main_file() {
         })
     );
 
+    // What TeX wrote for the last PDF gives the numbers.
+    let build = app.state.paths.build_dir(&id);
+    std::fs::create_dir_all(&build).unwrap();
+    std::fs::write(
+        build.join("main.aux"),
+        "\\@writefile{toc}{\\contentsline {section}{\\numberline {1}Một}{1}{section.1}}\n\
+         \\@writefile{toc}{\\contentsline {section}{\\numberline {2}Hai}{1}{section.2}}\n",
+    )
+    .unwrap();
+    let outline = app.call(Method::GET, &symbols, None).await.json()["outline"].clone();
+    assert_eq!(outline[0]["number"], "1");
+    assert_eq!(outline[1]["number"], "2");
+
     app.call(Method::PATCH, &uri, Some(json!({ "mainFile": "one.tex" })))
         .await;
     let outline = app.call(Method::GET, &symbols, None).await.json()["outline"].clone();
     assert_eq!(outline.as_array().unwrap().len(), 1);
+    // Those numbers are of another main file.
+    assert_eq!(outline[0]["number"], Value::Null);
 }
 
 #[tokio::test]

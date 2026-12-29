@@ -5,6 +5,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use openprism_core::files::{self, FileEntry, FileError, Precondition};
+use openprism_core::numbering::Numbering;
 use openprism_core::paths::RelPath;
 use openprism_core::search::{self, SearchOptions, SearchResults};
 use openprism_core::symbols::{self, ProjectSymbols};
@@ -118,8 +119,12 @@ async fn project_symbols(
 ) -> Result<Json<ProjectSymbols>, ApiError> {
     let project = projects::get(&state, &id).await?;
     let root = state.paths.project_dir(&id);
-    let symbols =
-        tokio::task::spawn_blocking(move || symbols::scan(&root, &project.main_file)).await??;
+    let build_dir = state.paths.build_dir(&id);
+    let symbols = tokio::task::spawn_blocking(move || {
+        let numbering = Numbering::load(&build_dir, &RelPath::parse(&project.main_file)?);
+        symbols::scan(&root, &project.main_file, &numbering).map_err(ApiError::from)
+    })
+    .await??;
     Ok(Json(symbols))
 }
 

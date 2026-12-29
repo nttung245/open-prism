@@ -9,6 +9,7 @@ pub mod engines;
 pub mod files;
 pub mod history;
 pub mod latexlog;
+pub mod numbering;
 pub mod paths;
 pub mod pdf_pages;
 pub mod pdf_render;
